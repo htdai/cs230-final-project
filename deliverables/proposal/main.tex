@@ -1,0 +1,181 @@
+\documentclass{article}
+
+% CS230 project proposal template, built on the official NeurIPS 2026 style file.
+% It uses the same setup as final_report_template/ so the proposal, milestone, and
+% final report share one look. Keep the [final] option: it prints the author block
+% and omits line numbers.
+% natbib is loaded by the style file; this makes citations numeric, e.g. [1, 2].
+% Remove the next line for author-year citations, e.g. (Vaswani et al., 2017).
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[final,nonatbib]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\hypersetup{hidelinks}      % keep links clickable without visible borders
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}       % figures
+% Page limit for the proposal, used in the text below. Update it here only.
+\newcommand{\pagelimit}{2}
+
+% Put the project category in parentheses on the line below the title. Pick one of:
+% Computer Vision, Natural Language Processing, Generative Modeling,
+% Speech Recognition, Reinforcement Learning, Healthcare, Others (please specify).
+\title{Up or Down? Deep Learning\\
+  for Bitcoin Prediction Markets \\[0.4em]
+  \large (Others: Financial Time-Series Modeling)}
+
+% List the full name and SUNet ID of every team member.
+% Use \And between authors to let LaTeX decide where to break the line, and
+% \AND to force a line break at that point.
+\author{%
+  David Dai \\
+  \texttt{htdai@stanford.edu}
+}
+
+\begin{document}
+
+\maketitle
+
+\section{Problem Description}
+
+Polymarket's rise has brought prediction markets into the spotlight, turning
+events in areas such as elections, sports, and asset prices into tradable
+contracts. \textbf{I propose to develop deep learning models for outcome forecasting
+in five-minute Bitcoin Up/Down markets.}\footnote{
+  Example market:
+\url{https://polymarket.com/event/btc-updown-5m-1788700200?outcomeIndex=1}.}
+
+Each market covers one five-minute cycle and offers two contracts that traders
+can buy and sell: \emph{Up} and \emph{Down}. At the end of the cycle, an Up
+contract pays \$1 if Bitcoin's price is at least as high as at the start, and
+\$0 otherwise. A Down contract pays \$1 if the price has fallen, and \$0
+otherwise. There is a separate pair of contracts for each successive cycle:
+for example, one pair for 12:00 to 12:05 and another for 12:05 to 12:10.
+
+Formally, let $S_t$ denote the Bitcoin price $t$ minutes after the first
+five-minute cycle begins. The outcome of cycle $k$, covering $\left[5k,5\left(k+1\right)\right)$, is
+\[
+  Y^{\left(k\right)} = \mathbf{1}\left\{S_{5\left(k+1\right)} \ge S_{5k}\right\}, \qquad k=0,1,2,\ldots.
+\]
+Here $1$ denotes Up and $0$ Down, and the two contracts pay $Y^{\left(k\right)}$ and $1-Y^{\left(k\right)}$
+dollars, respectively.
+
+Before resolution, both contracts trade at prices between \$0 and \$1.
+Buying an Up contract at price $q$ and holding it to resolution yields profit
+$Y^{\left(k\right)}-q$ before trading costs, so a predicted Up probability $p$ implies an
+estimated expected profit of $p-q$. The case for a Down contract is analogous.
+Accurate probability forecasts could help traders identify and profit from
+mispriced contracts and help market makers set quotes and hedge their exposures
+better.
+
+I will approach this forecasting problem as a supervised deep learning task.
+At multiple points during each five-minute cycle, I will forecast its final
+Up/Down outcome before the cycle ends.
+The inputs are Bitcoin spot prices on Binance\footnote{Binance is the largest
+cryptocurrency exchange by spot trading volume. This motivates using Binance
+prices and trading activity as inputs for short-horizon forecasts.}
+and trading activity observed so far within the cycle, plus time remaining.
+The output is the probability of the
+market resolving Up. I will compare three approaches: a Brownian motion
+baseline, neural networks that predict this probability directly, and hybrid
+models that refine the baseline with learned corrections.
+
+Brownian motion provides a standard starting point for modeling high-frequency
+asset prices in quantitative finance. It assumes independent, normally distributed
+changes with constant drift and volatility. These assumptions need not hold in
+real markets. \textbf{I will test whether neural networks can exploit deviations
+from these assumptions and learn predictive patterns from prices and trading
+activity within each cycle to improve outcome probability forecasts}, without
+specifying a particular form of departure from Brownian dynamics in advance.
+
+\section{Challenges}
+
+\textbf{The main challenge is learning predictive relationships from financial
+data with a low signal-to-noise ratio.} For scale, Binance processes tens of
+millions of trades in a single day.\footnote{
+\url{https://www.binance.com/en/blog/markets/5468155150803688491}.}
+Yet abundant observations can contain little predictive signal, making
+regularization important to prevent networks from fitting noise.\footnote{On
+noisy financial data, see this episode of Jane Street's Signals and Threads
+podcast, 43:43: \url{https://signalsandthreads.com/finding-signal-in-the-noise/}.}
+A related challenge is constructing useful inputs from this dense, irregularly
+timed stream. Preprocessing must reduce noise and redundancy without discarding
+informative temporal patterns, while allowing the network to learn predictive
+features and nonlinear relationships.
+
+\section{Dataset}
+
+\textbf{Inputs.} I have access to high-frequency Binance Bitcoin trades and
+order-book snapshots collected for a separate research project. These data were
+obtained through Tardis.dev, a cryptocurrency market-data vendor.\footnote{
+\url{https://tardis.dev/}.}
+
+\textbf{Output labels.} I will use Polymarket's public APIs to both locate
+historical five-minute Bitcoin Up/Down markets and obtain their final outcomes
+$Y^{\left(k\right)}$.\footnote{Historical markets:
+\url{https://docs.polymarket.com/api-reference/markets/list-markets};
+final outcomes:
+\url{https://docs.polymarket.com/api-reference/markets/get-resolution-state}.}
+
+\section{Preprocessing}
+
+I will match Binance observations to each Polymarket cycle by timestamp, then
+aggregate them into short time bins, for example by summing trading volumes
+within each bin. The chronologically ordered bin sequence will form the inputs,
+paired with the cycle's single outcome $Y^{\left(k\right)}$. Forecasts at different
+points within a cycle will use only bins completed by that time. I will split
+cycles into 60\% training, 20\% validation, and 20\% testing.
+
+\section{Learning Method}
+
+This is a time-series forecasting task in which an encoder learns a representation
+of the ordered bin sequence. I will consider architectures covered in the course,
+including LSTM networks~\cite{hochreiter1997lstm}, attention-based encoders~\cite{vaswani2017attention}, and MLPs~\cite{goodfellow2016deep}. Each model will use
+a sigmoid output layer to produce an Up probability.
+
+A Brownian motion model with drift will provide a mathematical baseline~\cite{shreve2004stochastic}.
+I will use these architectures both to predict Up probabilities directly and to
+build hybrid models that, inspired by residual connections~\cite{he2016deep},
+retain the Brownian forecast and learn corrections to it.
+
+I will train the models in PyTorch using binary cross-entropy loss and the Adam
+optimizer~\cite{kingma2015adam}. I will use early stopping to prevent overfitting,
+with learning rate and model hyperparameters chosen using the validation set.
+
+\section{Evaluation}
+I will compare direct neural and hybrid forecasts with the Brownian baseline
+on the held-out test set. The Brier score will be the primary metric for
+probability forecasts, with ROC-AUC for discrimination and accuracy at a 50\%
+threshold as secondary metrics. I will complement these summary metrics with
+confusion matrices to characterize Up/Down classification errors and calibration
+plots to compare predicted Up probabilities with observed Up frequencies.
+
+I will also compare performance at different points within each cycle to study
+how predictability evolves as resolution approaches and when neural and hybrid
+models offer the greatest gains over the Brownian baseline.
+
+% References do not count toward the two-page proposal limit.
+\clearpage
+\section*{AI Disclosure}
+I used Codex to identify relevant literature, discuss the Brownian baseline
+and neural architectures, and assist with draft editing and LaTeX formatting.
+I reviewed the proposal and take full responsibility for its content.
+
+\section*{References}
+\renewcommand{\bibsection}{}   % the heading is already typeset above
+\medskip
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\end{document}
