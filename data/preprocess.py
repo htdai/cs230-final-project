@@ -39,7 +39,7 @@ import torch
 
 DATA_DIR = Path(__file__).resolve().parent
 BINS_PER_CYCLE = 30
-CYCLE_SECONDS = 300
+SECONDS_PER_CYCLE = 300
 RAW_COLUMNS = (
     "trade_count",
     "total_usdt_notional",
@@ -173,7 +173,7 @@ def transform_inputs(raw, scaling):
 
     # Preserve zero as the cycle-opening price threshold.
     cumulative_return = (raw[:, :, 3] - 1) / scaling["return_rms"]
-    remaining = raw[:, :, 4] / CYCLE_SECONDS
+    remaining = raw[:, :, 4] / SECONDS_PER_CYCLE
     features = np.stack(
         [
             activity[:, :, 0],

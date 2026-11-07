@@ -36,7 +36,7 @@ Access aligned forecasts, outcomes, and metrics from a notebook::
 import polars as pl
 import torch
 
-from data.preprocess import CYCLE_SECONDS, FEATURE_NAMES, prepare_data
+from data.preprocess import FEATURE_NAMES, SECONDS_PER_CYCLE, prepare_data
 from models.brownian import BrownianBaseline
 
 TIME_INDEX = FEATURE_NAMES.index("fraction_remaining")
@@ -79,7 +79,7 @@ def evaluate_forecasts(probabilities, outcomes, fraction_remaining):
     brier = (probabilities - outcomes).square().mean(dim=0)
     accuracy = ((probabilities >= 0.5) == outcomes).float().mean(dim=0)
     # Every cycle has the same bin times, so one row supplies the clock.
-    seconds_remaining = (fraction_remaining[0] * CYCLE_SECONDS).round()
+    seconds_remaining = (fraction_remaining[0] * SECONDS_PER_CYCLE).round()
     return pl.DataFrame(
         {
             "bin_index": range(FORECAST_BINS.start, FORECAST_BINS.stop),
