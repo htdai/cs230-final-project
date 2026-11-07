@@ -65,7 +65,7 @@ def load_cycles():
         Cycle IDs, UTC start timestamps, and outcomes in chronological order.
         Cycles without an official outcome are excluded before splitting.
     raw : numpy.ndarray
-        Float32 array of shape ``(N, 30, 5)`` in ``RAW_COLUMNS`` order.
+        Float32 array of shape ``(B, 30, 5)`` in ``RAW_COLUMNS`` order.
         The first axis matches ``cycles``; the second follows ``bin_index``.
 
     Notes
@@ -203,7 +203,7 @@ def prepare_data():
           for estimating Brownian forecasts from the original price series.
 
         Every entry uses the same cycle order. Model forecasts of shape
-        ``(B, 30)`` therefore align directly with these labels and metadata.
+        ``(B, 30)`` therefore align directly with these outcomes and metadata.
     scaling : dict
         Training-only constants used for all three splits, as documented in
         ``fit_scaling``.
@@ -231,11 +231,11 @@ def prepare_data():
     for name, selection in splits.items():
         rows = cycles[selection]
         observations = raw[selection]
-        labels = (rows["settled_outcome"] == "Up").cast(pl.Float32)
+        outcomes = (rows["settled_outcome"] == "Up").cast(pl.Float32)
         batches[name] = {
             "X": transform_inputs(observations, scaling),
             # Avoid PyTorch's warning about Polars' read-only NumPy views.
-            "y": torch.from_numpy(labels.to_numpy(writable=True)),
+            "y": torch.from_numpy(outcomes.to_numpy(writable=True)),
             "cycle_id": rows["cycle_id"].to_numpy(),
             "cycle_start_utc": rows["cycle_start_utc"],
             "price_index_last": torch.from_numpy(observations[:, :, 3]),
