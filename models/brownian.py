@@ -79,14 +79,8 @@ class BrownianBaseline(nn.Module):
         ----------
         X : torch.Tensor
             Float32 inputs of shape ``(B, T, 5)`` in ``FEATURE_NAMES`` order,
-            where B counts cycles and T counts consecutive completed bins
-            from cycle opening (1 to 30). ``prepare_data`` supplies
-            ``(B, 30, 5)``. You can also pass only the first T bins, for
-            example ``X[:, :24, :]``, keeping their original remaining-time
-            values. The model uses
-            ``scaled_cumulative_return`` (relative to the opening price,
-            scaled without centering) and ``fraction_remaining`` (seconds
-            to cycle end divided by 300).
+            on the same device as the model. B counts cycles; T counts
+            consecutive completed bins from opening, normally 30.
 
         Returns
         -------
@@ -95,6 +89,7 @@ class BrownianBaseline(nn.Module):
             with NaN in the first column. Cycle and bin order match ``X``.
             Each column uses only that cycle's observations through that bin.
         """
+
         cumulative_return = X[:, :, RETURN_INDEX]  # Shape (B, T)
         # Recover remaining and observed bin counts from the time feature.
         remaining_bins = (X[:, :, TIME_INDEX] * BINS_PER_CYCLE).round()  # Shape (B, T)
