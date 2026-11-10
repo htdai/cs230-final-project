@@ -148,7 +148,7 @@ def train_model(model, train_batch, val_batch, learning_rate=0.001, patience=120
     return {"best_epoch": best_epoch, "epochs": epoch + 1, "val_bce": best_loss}
 
 
-def run_pipeline(*, train=True, seed=0, learning_rate=0.001, patience=120):
+def run_pipeline(*, train=True, seeds=(0,), learning_rate=0.001, patience=120):
     """Train models, evaluate every split, and cache the results.
 
     Parameters
@@ -156,9 +156,8 @@ def run_pipeline(*, train=True, seed=0, learning_rate=0.001, patience=120):
     train : bool, default=True
         Fit every RNN, GRU, and LSTM configuration in the grid below.
         If False, run only the two Brownian baselines.
-    seed : int, default=0
-        Seed set before each neural model is constructed; controls
-        initialization and dropout.
+    seeds : sequence of int, default=(0,)
+        Initialization and dropout seeds. Fit the neural grid for each seed.
     learning_rate : float, default=0.001
         Adam learning rate.
     patience : int, default=120
@@ -197,45 +196,46 @@ def run_pipeline(*, train=True, seed=0, learning_rate=0.001, patience=120):
 
     training = []
     if train:
-        for name, model_class in (
-            ("rnn", RNNModel),
-            ("gru", GRUModel),
-            ("lstm", LSTMModel),
-        ):
-            for hidden, layers, inter, output in product(
-                (1, 2, 4, 8, 16), (1, 2, 4), (0.0, 0.25, 0.5), (0.0, 0.25, 0.5)
+        for seed in seeds:
+            for name, model_class in (
+                ("rnn", RNNModel),
+                ("gru", GRUModel),
+                ("lstm", LSTMModel),
             ):
-                # Inter-layer dropout has no effect on a single recurrent layer.
-                if layers == 1 and inter != 0.0:
-                    continue
-                model_key = (
-                    name,
-                    hidden,
-                    layers,
-                    inter,
-                    output,
-                    learning_rate,
-                    patience,
-                    seed,
-                )
-                # Reset before construction to make the seed independent of grid order.
-                torch.manual_seed(seed)
-                model = model_class(
-                    hidden_size=hidden,
-                    num_layers=layers,
-                    inter_layer_dropout=inter,
-                    output_dropout=output,
-                ).to(device)
-                summary = train_model(
-                    model, batches["train"], batches["val"], learning_rate, patience
-                )
-                training.append({**dict(zip(MODEL_COLUMNS, model_key)), **summary})
-                models[model_key] = model
-                print(
-                    f"{model_key}: val_bce={summary['val_bce']:.6f}, "
-                    f"best_epoch={summary['best_epoch']}, epochs={summary['epochs']}",
-                    flush=True,
-                )
+                for hidden, layers, inter, output in product(
+                    (1, 2, 4, 8, 16), (1, 2, 4), (0.0, 0.25, 0.5), (0.0, 0.25, 0.5)
+                ):
+                    # Inter-layer dropout has no effect on a single recurrent layer.
+                    if layers == 1 and inter != 0.0:
+                        continue
+                    model_key = (
+                        name,
+                        hidden,
+                        layers,
+                        inter,
+                        output,
+                        learning_rate,
+                        patience,
+                        seed,
+                    )
+                    # Reset before construction to make the seed independent of grid order.
+                    torch.manual_seed(seed)
+                    model = model_class(
+                        hidden_size=hidden,
+                        num_layers=layers,
+                        inter_layer_dropout=inter,
+                        output_dropout=output,
+                    ).to(device)
+                    summary = train_model(
+                        model, batches["train"], batches["val"], learning_rate, patience
+                    )
+                    training.append({**dict(zip(MODEL_COLUMNS, model_key)), **summary})
+                    models[model_key] = model
+                    print(
+                        f"{model_key}: val_bce={summary['val_bce']:.6f}, "
+                        f"best_epoch={summary['best_epoch']}, epochs={summary['epochs']}",
+                        flush=True,
+                    )
 
     forecasts = {}
     metrics = []
@@ -278,6 +278,6 @@ def run_pipeline(*, train=True, seed=0, learning_rate=0.001, patience=120):
 
 
 if __name__ == "__main__":
-    results = run_pipeline()
+    results = run_pipeline(seeds=tuple(range(10)))
     print("Test scores for bins 24 through 30 (zero-based indices 23 through 29):")
     print(results["metrics"].filter(pl.col("split") == "test"))
