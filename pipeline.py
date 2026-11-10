@@ -1,47 +1,14 @@
-"""Prepare cycle data, produce probability forecasts, and evaluate models.
+"""Train and evaluate probability forecasts for five-minute Bitcoin cycles.
 
-Each example is one five-minute market with 30 ten-second input bins and one
-official outcome: Down=0 or Up=1. ``prepare_data`` reads the two project
-Parquets and splits cycles chronologically into validation (20%), training
-(60%), and test (20%), fitting all scaling constants on training only.
-
-Inputs have shape ``(B, 30, 5)``. Their features, in order, are standardized
-log trade count, standardized log total notional, trade imbalance, scaled
-cumulative return, and fraction of the cycle remaining. Models return Up
-probabilities of shape ``(B, 30)``; each output must use only its input prefix.
-
-The project forecasts at bins 24 through 30: 240 through 300 seconds after
-opening, or 60 through 0 seconds before cycle end. The pipeline retains these
-seven output positions, giving forecasts of shape ``(B, 7)``, while supplying
-the full input history. Neural training and validation losses use the same
-seven positions. Brier score, ROC-AUC, accuracy, and confusion counts are
-reported separately at each.
-
-This module performs inference with fitted models; the zero-drift and fitted-
-drift Brownian baselines need no training. Each run returns the results and
-saves the same dictionary to ``research/results.pt`` for further analysis.
-Run ``python pipeline.py`` to refresh this cache and print test scores.
-
-Examples
---------
-Access aligned forecasts, outcomes, and metrics from a notebook::
-
-    from pipeline import run_pipeline
-
-    results = run_pipeline()
-    probabilities = results["forecasts"]["brownian"]["test"]
-    outcomes = results["batches"]["test"]["y"]
-    metrics = results["metrics"]
-
-Read the cached results in a later session without running the models::
-
-    import torch
-    from pipeline import RESEARCH_DIR
-
-    results = torch.load(RESEARCH_DIR / "results.pt", weights_only=False)
-
+Models map float32 inputs ``(B, 30, 5)`` to Up probabilities ``(B, 30)``.
+Each output must use only its input prefix.
+Training and evaluation use bins 24 through 30: 60 through 0 seconds before
+cycle end. Both Brownian baselines and every trained neural configuration
+are evaluated on training, validation, and test cycles.
 """
 
+from copy import deepcopy
+from itertools import count, product
 from pathlib import Path
 
 import polars as pl
@@ -50,11 +17,25 @@ from sklearn.metrics import roc_auc_score
 
 from data.preprocess import FEATURE_NAMES, SECONDS_PER_CYCLE, prepare_data
 from models.brownian import BrownianBaseline
+from models.gru import GRUModel
+from models.lstm import LSTMModel
+from models.rnn import RNNModel
 
 TIME_INDEX = FEATURE_NAMES.index("fraction_remaining")
 RESEARCH_DIR = Path(__file__).resolve().parent / "research"
 # Bins 24 through 30 use zero-based indices 23 through 29.
 FORECAST_BINS = slice(23, 30)
+# Tuple-key order, also used for configuration columns in the result tables.
+MODEL_COLUMNS = (
+    "model",
+    "hidden_size",
+    "num_layers",
+    "inter_layer_dropout",
+    "output_dropout",
+    "learning_rate",
+    "patience",
+    "seed",
+)
 
 
 @torch.no_grad()
@@ -67,28 +48,18 @@ def evaluate_forecasts(probabilities, outcomes, fraction_remaining):
         Float32 Up probabilities of shape ``(B, 7)`` for bins 24 through 30.
     outcomes : torch.Tensor
         Float32 official outcomes of shape ``(B,)``, with Down=0 and Up=1.
-        Outcomes must be on the same device and in the same cycle order as
-        ``probabilities``.
+        Must match the device and cycle order of ``probabilities``.
     fraction_remaining : torch.Tensor
-        Remaining-time feature of shape ``(B, 7)``, selected from the same
-        input batch at ``FORECAST_BINS``. All cycles use the same bin times.
+        Float32 remaining-time feature of shape ``(B, 7)``, aligned with
+        ``probabilities``. All cycles use the same bin times.
 
     Returns
     -------
     polars.DataFrame
-        Seven rows, with ``bin_index``, ``second_from_cycle_end``,
-        ``brier``, ``roc_auc``, ``accuracy``, ``tp``, ``tn``, ``fp``, and ``fn``.
-        Brier score is the mean squared probability error; ROC-AUC measures
-        discrimination using unthresholded probabilities. Classification uses
-        Up as positive and a threshold of 0.5, inclusive. The four counts are
-        true positives, true negatives, false positives, and false negatives.
-        Scores summarize cycles within each bin; counts are totals.
-        ``bin_index`` preserves the original zero-based indices 23 through 29.
-
-    Notes
-    -----
-    The final bin is included: observing the complete Binance cycle does not
-    reveal the official Polymarket outcome with certainty.
+        Seven rows with ``bin_index`` (23 through 29),
+        ``second_from_cycle_end``, ``brier``, ``roc_auc``, ``accuracy``,
+        and confusion counts ``tp``, ``tn``, ``fp``, ``fn``.
+        Up is positive; classification uses a threshold of 0.5, inclusive.
     """
     # Compute ROC-AUC from probabilities, before applying the threshold.
     outcomes_numpy = outcomes.cpu().numpy()
@@ -120,73 +91,162 @@ def evaluate_forecasts(probabilities, outcomes, fraction_remaining):
     )
 
 
-def run_pipeline(models=None, device=None):
-    """Produce and cache forecasts and metrics for bins 24 through 30.
+def train_model(model, train_batch, val_batch, learning_rate=0.001, patience=120):
+    """Fit one recurrent model and restore its best validation checkpoint.
 
     Parameters
     ----------
-    models : dict of str to torch.nn.Module, optional
-        Named models mapping ``X`` of shape ``(B, 30, 5)`` to Up probabilities
-        of shape ``(B, 30)``, with each output using only its input prefix.
-        Always includes ``"brownian"`` (zero drift) and ``"brownian_drift"``
-        (fitted drift) first, in that order. Missing baselines are added;
-        supplied models under these names are retained.
-        Models with trainable parameters should already be fitted using
-        output positions ``FORECAST_BINS`` for training and validation losses.
-    device : str or torch.device, optional
-        Execution device. Uses MPS when available, otherwise PyTorch's
-        standard host device. Models and batch tensors are moved there.
+    model : torch.nn.Module
+        Initialized recurrent model with a ``logits`` method, on the same
+        device as both batches.
+    train_batch, val_batch : dict
+        Float32 inputs ``X`` of shape ``(B, 30, 5)`` and outcomes ``y`` of
+        shape ``(B,)``. Batch sizes may differ.
+    learning_rate : float, default=0.001
+        Adam learning rate.
+    patience : int, default=120
+        Consecutive updates allowed without a new minimum validation BCE.
 
     Returns
     -------
     dict
-        ``batches`` contains ``"val"``, ``"train"``, and ``"test"`` batches,
-        each with full inputs ``X``, outcomes ``y``, cycle IDs, UTC start times,
-        and unscaled price indices. Tensors are on the execution device.
-        ``scaling`` contains the fitted preprocessing constants.
-        ``models`` contains both baselines and any other supplied models in
-        evaluation mode.
-        ``forecasts[model_name][split]`` contains a float32 probability tensor
-        of shape ``(B, 7)``, aligned with that split's outcomes and cycle IDs.
-        Its columns correspond to bins 24 through 30, in chronological order.
-        ``metrics`` is a Polars DataFrame combining ``evaluate_forecasts``
-        results with ``model`` and ``split`` columns.
+        ``best_epoch`` (zero-based), ``epochs`` (total updates), and
+        ``val_bce`` (best validation binary cross-entropy).
 
     Notes
     -----
-    Supplied models must use the same preprocessing and fitted training
-    scales as these batches. Models are moved to the execution device and
-    switched to evaluation mode. Inference does not track gradients.
+    Each epoch is one full-batch Adam update. Training and validation use
+    mean BCE over bins 24 through 30; validation disables dropout. There is
+    no epoch cap. The model is updated in place and left in evaluation mode
+    with its best validation weights restored.
+    """
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+    loss_function = torch.nn.BCEWithLogitsLoss()
+    # Repeat each cycle's outcome across the seven supervised forecast bins.
+    train_outcomes = train_batch["y"][:, None].expand(-1, 7)  # Shape (B, 7)
+    val_outcomes = val_batch["y"][:, None].expand(-1, 7)  # Shape (B, 7)
+    best_loss = float("inf")
+    for epoch in count(0):
+        model.train()
+        optimizer.zero_grad()
+        train_logits = model.logits(train_batch["X"])[:, FORECAST_BINS]  # Shape (B, 7)
+        train_loss = loss_function(train_logits, train_outcomes)
+        train_loss.backward()
+        optimizer.step()
 
-    Each run overwrites ``research/results.pt`` with the returned dictionary.
-    The path is relative to this module. Reload with ``torch.load`` using
-    ``weights_only=False`` because the cache also contains NumPy, Polars,
-    and model objects.
+        model.eval()
+        with torch.no_grad():
+            val_logits = model.logits(val_batch["X"])[:, FORECAST_BINS]  # Shape (B, 7)
+            val_loss = loss_function(val_logits, val_outcomes).item()
+        if val_loss < best_loss:
+            best_loss, best_epoch = val_loss, epoch
+            best_state = deepcopy(model.state_dict())
+        if epoch - best_epoch >= patience:
+            break
+
+    model.load_state_dict(best_state)
+    return {"best_epoch": best_epoch, "epochs": epoch + 1, "val_bce": best_loss}
+
+
+def run_pipeline(*, train=True, seed=0, learning_rate=0.001, patience=120):
+    """Train models, evaluate every split, and cache the results.
+
+    Parameters
+    ----------
+    train : bool, default=True
+        Fit every RNN, GRU, and LSTM configuration in the grid below.
+        If False, run only the two Brownian baselines.
+    seed : int, default=0
+        Seed set before each neural model is constructed; controls
+        initialization and dropout.
+    learning_rate : float, default=0.001
+        Adam learning rate.
+    patience : int, default=120
+        Validation early-stopping patience passed to ``train_model``.
+
+    Returns
+    -------
+    dict
+        ``batches`` and ``scaling`` come from ``prepare_data``; tensors are
+        moved to the execution device. ``models`` holds evaluation-mode
+        models keyed by ``("brownian",)``, ``("brownian_drift",)``, or neural
+        configuration tuples ordered by ``MODEL_COLUMNS``.
+        ``forecasts[key][split]`` has shape ``(B, 7)``, aligned with the
+        split's outcomes and cycle IDs.
+        ``metrics`` is a Polars DataFrame of scores, splits, and configuration
+        columns; neural settings are null for baselines.
+        ``training`` is a Polars DataFrame of neural configurations and
+        ``train_model`` summaries, empty when ``train=False``.
+
+    Notes
+    -----
+    Uses MPS when available, otherwise CPU. Each run overwrites
+    ``RESEARCH_DIR / "results.pt"`` with the returned dictionary; reload
+    with ``torch.load(..., weights_only=False)``.
     """
     batches, scaling = prepare_data()
-    # Keep both baselines first, retaining any supplied instances by name.
     models = {
-        "brownian": BrownianBaseline(),
-        "brownian_drift": BrownianBaseline(estimate_drift=True),
-        **(models or {}),
+        ("brownian",): BrownianBaseline(),
+        ("brownian_drift",): BrownianBaseline(estimate_drift=True),
     }
-    if device is None:
-        device = "mps" if torch.backends.mps.is_available() else "cpu"
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
 
     for batch in batches.values():
         for key in ("X", "y", "price_index_last"):
             batch[key] = batch[key].to(device)
 
+    training = []
+    if train:
+        for name, model_class in (
+            ("rnn", RNNModel),
+            ("gru", GRUModel),
+            ("lstm", LSTMModel),
+        ):
+            for hidden, layers, inter, output in product(
+                (1, 2, 4, 8, 16), (1, 2, 4), (0.0, 0.25, 0.5), (0.0, 0.25, 0.5)
+            ):
+                # Inter-layer dropout has no effect on a single recurrent layer.
+                if layers == 1 and inter != 0.0:
+                    continue
+                model_key = (
+                    name,
+                    hidden,
+                    layers,
+                    inter,
+                    output,
+                    learning_rate,
+                    patience,
+                    seed,
+                )
+                # Reset before construction to make the seed independent of grid order.
+                torch.manual_seed(seed)
+                model = model_class(
+                    hidden_size=hidden,
+                    num_layers=layers,
+                    inter_layer_dropout=inter,
+                    output_dropout=output,
+                ).to(device)
+                summary = train_model(
+                    model, batches["train"], batches["val"], learning_rate, patience
+                )
+                training.append({**dict(zip(MODEL_COLUMNS, model_key)), **summary})
+                models[model_key] = model
+                print(
+                    f"{model_key}: val_bce={summary['val_bce']:.6f}, "
+                    f"best_epoch={summary['best_epoch']}, epochs={summary['epochs']}",
+                    flush=True,
+                )
+
     forecasts = {}
     metrics = []
-    for name, model in models.items():
-        model.to(device).eval()
-        forecasts[name] = {}
+    for model_key, model in models.items():
+        model.eval()
+        forecasts[model_key] = {}
         for split, batch in batches.items():
             with torch.no_grad():
                 # Keep the full history; select only the forecast outputs.
                 probabilities = model(batch["X"])[:, FORECAST_BINS]
-            forecasts[name][split] = probabilities
+            forecasts[model_key][split] = probabilities
             metrics.append(
                 evaluate_forecasts(
                     probabilities,
@@ -194,8 +254,11 @@ def run_pipeline(models=None, device=None):
                     batch["X"][:, FORECAST_BINS, TIME_INDEX],
                 )
                 .with_columns(
-                    pl.lit(name).alias("model"),
                     pl.lit(split).alias("split"),
+                    *(
+                        pl.lit(value).alias(column)
+                        for column, value in zip(MODEL_COLUMNS, model_key)
+                    ),
                 )
                 .select("model", "split", pl.exclude("model", "split"))
             )
@@ -205,7 +268,9 @@ def run_pipeline(models=None, device=None):
         "scaling": scaling,
         "models": models,
         "forecasts": forecasts,
-        "metrics": pl.concat(metrics),
+        # Brownian rows have nulls for the neural configuration columns.
+        "metrics": pl.concat(metrics, how="diagonal"),
+        "training": pl.DataFrame(training),
     }
     RESEARCH_DIR.mkdir(exist_ok=True)
     torch.save(results, RESEARCH_DIR / "results.pt")
