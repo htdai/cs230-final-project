@@ -85,9 +85,9 @@ class BrownianBaseline(nn.Module):
         Returns
         -------
         torch.Tensor
-            Float32 Up probabilities of shape ``(B, T)`` on the input device,
-            with NaN in the first column. Cycle and bin order match ``X``.
-            Each column uses only that cycle's observations through that bin.
+            Float32 Up probabilities of shape ``(B, T)`` on the input device.
+            Cycle and bin order match ``X``. Each column uses only that cycle's
+            observations through that bin. The first column is NaN.
         """
 
         cumulative_return = X[:, :, RETURN_INDEX]  # Shape (B, T)

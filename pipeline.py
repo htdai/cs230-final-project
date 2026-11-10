@@ -13,6 +13,7 @@ from pathlib import Path
 
 import polars as pl
 import torch
+from joblib import Parallel, delayed
 from sklearn.metrics import roc_auc_score
 
 from data.preprocess import FEATURE_NAMES, SECONDS_PER_CYCLE, prepare_data
@@ -100,8 +101,9 @@ def train_model(model, train_batch, val_batch, learning_rate=0.001, patience=120
         Initialized recurrent model with a ``logits`` method, on the same
         device as both batches.
     train_batch, val_batch : dict
-        Float32 inputs ``X`` of shape ``(B, 30, 5)`` and outcomes ``y`` of
-        shape ``(B,)``. Batch sizes may differ.
+        Preprocessed batches with float32 inputs ``X`` of shape ``(B, 30, 5)``
+        in ``FEATURE_NAMES`` order and float32 official outcomes ``y`` of
+        shape ``(B,)``, with Down=0 and Up=1. Batch sizes may differ.
     learning_rate : float, default=0.001
         Adam learning rate.
     patience : int, default=120
@@ -148,7 +150,57 @@ def train_model(model, train_batch, val_batch, learning_rate=0.001, patience=120
     return {"best_epoch": best_epoch, "epochs": epoch + 1, "val_bce": best_loss}
 
 
-def run_pipeline(*, train=True, seeds=(0,), learning_rate=0.001, patience=120):
+def _train_configuration(model_class, model_key, train_batch, val_batch, device):
+    """Initialize and train one configuration in its worker process.
+
+    Parameters
+    ----------
+    model_class : type
+        RNN, GRU, or LSTM model class.
+    model_key : tuple
+        Configuration tuple in ``MODEL_COLUMNS`` order.
+    train_batch, val_batch : dict
+        Preprocessed batches with float32 inputs ``X`` of shape ``(B, 30, 5)``
+        in ``FEATURE_NAMES`` order and float32 official outcomes ``y`` of
+        shape ``(B,)``, with Down=0 and Up=1. Batch sizes may differ.
+        Input tensors must be on CPU.
+    device : str
+        Training device.
+
+    Returns
+    -------
+    model_key : tuple
+        Configuration tuple in ``MODEL_COLUMNS`` order.
+    model : torch.nn.Module
+        Fitted recurrent model in evaluation mode, on CPU.
+    summary : dict
+        ``best_epoch`` (zero-based), ``epochs`` (total updates), and
+        ``val_bce`` (best validation binary cross-entropy).
+    """
+    _, hidden, layers, inter, output, learning_rate, patience, seed = model_key
+    # Each process has its own random state for initialization and dropout.
+    torch.manual_seed(seed)
+    model = model_class(
+        hidden_size=hidden,
+        num_layers=layers,
+        inter_layer_dropout=inter,
+        output_dropout=output,
+    ).to(device)
+    train_batch = {key: train_batch[key].to(device) for key in ("X", "y")}
+    val_batch = {key: val_batch[key].to(device) for key in ("X", "y")}
+    summary = train_model(model, train_batch, val_batch, learning_rate, patience)
+    # Transfer CPU models between processes; MPS tensors stay in their worker.
+    model = model.cpu()
+    # Release training buffers before the worker starts its next configuration.
+    del train_batch, val_batch
+    if device == "mps":
+        torch.mps.empty_cache()
+    return model_key, model, summary
+
+
+def run_pipeline(
+    *, train=True, seeds=(0,), learning_rate=0.001, patience=120, n_jobs=4
+):
     """Train models, evaluate every split, and cache the results.
 
     Parameters
@@ -161,25 +213,31 @@ def run_pipeline(*, train=True, seeds=(0,), learning_rate=0.001, patience=120):
     learning_rate : float, default=0.001
         Adam learning rate.
     patience : int, default=120
-        Validation early-stopping patience passed to ``train_model``.
+        Consecutive updates allowed without a new minimum validation BCE.
+    n_jobs : int, default=4
+        Independent training processes; 1 runs sequentially.
 
     Returns
     -------
     dict
-        ``batches`` and ``scaling`` come from ``prepare_data``; tensors are
-        moved to the execution device. ``models`` holds evaluation-mode
-        models keyed by ``("brownian",)``, ``("brownian_drift",)``, or neural
-        configuration tuples ordered by ``MODEL_COLUMNS``.
-        ``forecasts[key][split]`` has shape ``(B, 7)``, aligned with the
-        split's outcomes and cycle IDs.
-        ``metrics`` is a Polars DataFrame of scores, splits, and configuration
-        columns; neural settings are null for baselines.
+        ``batches`` contains preprocessed validation, training, and test
+        batches from ``prepare_data``, with tensors on the execution device.
+        ``scaling``: Training-only scaling constants returned by ``fit_scaling``.
+        ``models`` holds models in evaluation mode, keyed by
+        ``("brownian",)``, ``("brownian_drift",)``, or neural
+        configuration tuples in ``MODEL_COLUMNS`` order.
+        ``forecasts[model_key][split]``: Float32 Up probabilities of shape
+        ``(B, 7)`` for bins 24 through 30.
+        Rows match the split's outcomes and cycle IDs.
+        ``metrics`` is a Polars DataFrame of forecast scores and confusion
+        counts from ``evaluate_forecasts``, with split and configuration
+        columns. Neural settings are null for baselines.
         ``training`` is a Polars DataFrame of neural configurations and
         ``train_model`` summaries, empty when ``train=False``.
 
     Notes
     -----
-    Uses MPS when available, otherwise CPU. Each run overwrites
+    Workers share the MPS device when available, otherwise use CPU. Each run overwrites
     ``RESEARCH_DIR / "results.pt"`` with the returned dictionary; reload
     with ``torch.load(..., weights_only=False)``.
     """
@@ -190,12 +248,9 @@ def run_pipeline(*, train=True, seeds=(0,), learning_rate=0.001, patience=120):
     }
     device = "mps" if torch.backends.mps.is_available() else "cpu"
 
-    for batch in batches.values():
-        for key in ("X", "y", "price_index_last"):
-            batch[key] = batch[key].to(device)
-
     training = []
     if train:
+        jobs = []
         for seed in seeds:
             for name, model_class in (
                 ("rnn", RNNModel),
@@ -218,29 +273,35 @@ def run_pipeline(*, train=True, seeds=(0,), learning_rate=0.001, patience=120):
                         patience,
                         seed,
                     )
-                    # Reset before construction to make the seed independent of grid order.
-                    torch.manual_seed(seed)
-                    model = model_class(
-                        hidden_size=hidden,
-                        num_layers=layers,
-                        inter_layer_dropout=inter,
-                        output_dropout=output,
-                    ).to(device)
-                    summary = train_model(
-                        model, batches["train"], batches["val"], learning_rate, patience
+                    jobs.append(
+                        delayed(_train_configuration)(
+                            model_class,
+                            model_key,
+                            batches["train"],
+                            batches["val"],
+                            device,
+                        )
                     )
-                    training.append({**dict(zip(MODEL_COLUMNS, model_key)), **summary})
-                    models[model_key] = model
-                    print(
-                        f"{model_key}: val_bce={summary['val_bce']:.6f}, "
-                        f"best_epoch={summary['best_epoch']}, epochs={summary['epochs']}",
-                        flush=True,
-                    )
+
+        # Processes isolate seeds; ordered results preserve the grid order.
+        fitted = Parallel(n_jobs=n_jobs, backend="loky", return_as="generator")(jobs)
+        for model_key, model, summary in fitted:
+            training.append({**dict(zip(MODEL_COLUMNS, model_key)), **summary})
+            models[model_key] = model
+            print(
+                f"{model_key}: val_bce={summary['val_bce']:.6f}, "
+                f"best_epoch={summary['best_epoch']}, epochs={summary['epochs']}",
+                flush=True,
+            )
+
+    for batch in batches.values():
+        for key in ("X", "y", "price_index_last"):
+            batch[key] = batch[key].to(device)
 
     forecasts = {}
     metrics = []
     for model_key, model in models.items():
-        model.eval()
+        model.to(device).eval()
         forecasts[model_key] = {}
         for split, batch in batches.items():
             with torch.no_grad():

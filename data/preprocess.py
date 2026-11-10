@@ -1,14 +1,14 @@
 """Prepare full PyTorch batches from the project's two Parquet files.
 
 One example is one five-minute cycle. Chronologically, the earliest 20% of
-labeled cycles form validation, the next 60% training, and the last 20% test.
+cycles with official outcomes form validation, the next 60% training,
+and the last 20% test.
 All fitted scaling statistics come from the training split only.
 
 Inputs have shape ``(B, 30, 5)``: cycles, completed ten-second bins, and
-features in ``FEATURE_NAMES`` order. Targets have shape ``(B,)`` and encode
-Down as 0 and Up as 1. Each cycle has the same target at every forecast time.
-All tensors use float32. Unscaled price indices are retained separately
-for the Brownian baseline.
+features in ``FEATURE_NAMES`` order. Official outcomes have shape ``(B,)``,
+with Down=0 and Up=1. Each cycle has the same outcome at every forecast time.
+All tensors use float32. Unscaled price indices are retained as metadata.
 
 Examples
 --------
@@ -24,7 +24,7 @@ Load everything needed for training and evaluation:
     X_test = batches["test"]["X"]
     y_test = batches["test"]["y"]
 
-For a model with one output per bin, broadcast the cycle targets with
+For a model with one output per bin, broadcast the cycle outcomes with
 ``y_train[:, None].expand(-1, X_train.shape[1])``. Use a forward-only sequence
 model or causal mask so an early forecast cannot see later bins. Bin 0
 completes at 10 seconds; bin 29 completes at 300 seconds and is an endpoint
@@ -57,15 +57,15 @@ FEATURE_NAMES = (
 
 
 def load_cycles():
-    """Read and align labeled cycles and their Binance observations.
+    """Read and align cycles with official outcomes and their Binance observations.
 
     Returns
     -------
     cycles : polars.DataFrame
-        Cycle IDs, UTC start timestamps, and outcomes in chronological order.
+        Cycle IDs, UTC start timestamps, and official outcomes in chronological order.
         Cycles without an official outcome are excluded before splitting.
     raw : numpy.ndarray
-        Float32 array of shape ``(B, 30, 5)`` in ``RAW_COLUMNS`` order.
+        Float32 observations of shape ``(B, 30, 5)`` in ``RAW_COLUMNS`` order.
         The first axis matches ``cycles``; the second follows ``bin_index``.
 
     Notes
@@ -105,7 +105,8 @@ def fit_scaling(raw_train):
     Parameters
     ----------
     raw_train : numpy.ndarray
-        Training observations of shape ``(B, 30, 5)`` in ``RAW_COLUMNS`` order.
+        Float32 observations of shape ``(B, 30, 5)`` in ``RAW_COLUMNS`` order.
+        Training cycles only.
 
     Returns
     -------
@@ -136,15 +137,15 @@ def transform_inputs(raw, scaling):
     Parameters
     ----------
     raw : numpy.ndarray
-        Observations of shape ``(B, 30, 5)`` in ``RAW_COLUMNS`` order.
+        Float32 observations of shape ``(B, 30, 5)`` in ``RAW_COLUMNS`` order.
     scaling : dict
-        Training-only constants returned by ``fit_scaling``.
+        Training-only scaling constants returned by ``fit_scaling``.
 
     Returns
     -------
     torch.Tensor
-        Contiguous float32 inputs of shape ``(B, 30, 5)`` in
-        ``FEATURE_NAMES`` order.
+        Float32 inputs of shape ``(B, 30, 5)`` in ``FEATURE_NAMES`` order.
+        The tensor is contiguous.
 
     Notes
     -----
@@ -195,18 +196,16 @@ def prepare_data():
     batches : dict
         Keys ``"val"``, ``"train"``, and ``"test"`` each contain:
 
-        - ``X``: float32 input tensor of shape ``(B, 30, 5)``.
-        - ``y``: float32 outcome tensor of shape ``(B,)``; Down=0, Up=1.
+        - ``X``: Float32 inputs of shape ``(B, 30, 5)`` in ``FEATURE_NAMES`` order.
+        - ``y``: Float32 official outcomes of shape ``(B,)``, with Down=0 and Up=1.
         - ``cycle_id``: length-B array of cycle identifiers.
         - ``cycle_start_utc``: length-B Polars datetime Series in UTC.
-        - ``price_index_last``: unscaled float32 tensor of shape ``(B, 30)``
-          for estimating Brownian forecasts from the original price series.
+        - ``price_index_last``: unscaled float32 price indices of shape ``(B, 30)``.
 
-        Every entry uses the same cycle order. Model forecasts of shape
+        Every entry uses the same cycle order. Model Up probabilities of shape
         ``(B, 30)`` therefore align directly with these outcomes and metadata.
     scaling : dict
-        Training-only constants used for all three splits, as documented in
-        ``fit_scaling``.
+        Training-only scaling constants returned by ``fit_scaling``.
 
     Notes
     -----
