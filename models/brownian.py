@@ -1,22 +1,21 @@
-"""Brownian baselines with zero or estimated drift for Bitcoin Up outcomes.
+"""Brownian probability forecasts for Bitcoin Up outcomes.
 
-Each five-minute cycle contains 30 ten-second bins. Both baselines consume
-the inputs from ``prepare_data`` and forecast at each completed bin, using
+Each five-minute cycle contains 30 ten-second bins. The baseline consumes
+the inputs from ``prepare_data`` and forecasts at each completed bin, using
 only observations available by that bin's end. The first forecast is NaN
 because one increment cannot estimate diffusion. ``pipeline.py`` retains
 forecasts at bins 24 through 30 while supplying the full history.
 
 Examples
 --------
-Produce both forecasts from the same preprocessed batch::
+Produce forecasts from a preprocessed batch::
 
     from data.preprocess import prepare_data
     from models.brownian import BrownianBaseline
 
     batches, _ = prepare_data()
     X = batches["test"]["X"]
-    zero_drift = BrownianBaseline()(X)
-    fitted_drift = BrownianBaseline(estimate_drift=True)(X)
+    probabilities = BrownianBaseline()(X)
 """
 
 import torch
@@ -31,13 +30,9 @@ TIME_INDEX = FEATURE_NAMES.index("fraction_remaining")
 class BrownianBaseline(nn.Module):
     """Estimate the probability of Up with a Brownian cumulative-return model.
 
-    Parameters
-    ----------
-    estimate_drift : bool, default=False
-        If True, use the sample mean of observed ten-second return increments
-        as the drift per bin; otherwise, use zero drift. Both variants use
-        the sample standard deviation (``ddof=1``) of these increments for
-        the diffusion scale, with one ten-second bin as the time unit.
+    The drift per bin is the sample mean of observed ten-second return
+    increments. The diffusion scale is their sample standard deviation
+    (``ddof=1``), with one ten-second bin as the time unit.
 
     Notes
     -----
@@ -48,7 +43,7 @@ class BrownianBaseline(nn.Module):
     Gaussian variables with a common mean and variance.
 
     Write ``r`` for the current cumulative return, ``m`` for remaining bins,
-    ``mu`` for drift (zero or the sample mean), and ``s`` for the sample
+    ``mu`` for the sample mean drift, and ``s`` for the sample
     standard deviation of one-bin increments. The terminal cumulative return
     has conditional mean ``r + m * mu`` and standard deviation ``s * sqrt(m)``.
     For positive remaining time and diffusion, the Up probability is
@@ -66,11 +61,6 @@ class BrownianBaseline(nn.Module):
     Polymarket outcome, which can differ because settlement uses a different
     price source.
     """
-
-    def __init__(self, estimate_drift=False):
-        """Initialize whether each forecast estimates drift from its prefix."""
-        super().__init__()
-        self.estimate_drift = estimate_drift
 
     def forward(self, X):
         """Produce an Up probability at every observed bin.
@@ -111,12 +101,10 @@ class BrownianBaseline(nn.Module):
         ).clamp_min(0) / (
             observed_bins - 1
         )  # Shape (B, T)
-        final_mean = cumulative_return  # Shape (B, T)
-        if self.estimate_drift:
-            # r + m * (r / n) = r * (30 / n), since n + m = 30.
-            final_mean = cumulative_return * (
-                BINS_PER_CYCLE / observed_bins
-            )  # Shape (B, T)
+        # r + m * (r / n) = r * (30 / n), since n + m = 30.
+        final_mean = cumulative_return * (
+            BINS_PER_CYCLE / observed_bins
+        )  # Shape (B, T)
         final_std = (increment_var * remaining_bins).sqrt()  # Shape (B, T)
 
         # Avoid division by zero; a zero projected return then gives 0.5.

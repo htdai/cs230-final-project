@@ -3,7 +3,7 @@
 Models map float32 inputs ``(B, 30, 5)`` to Up probabilities ``(B, 30)``.
 Each output must use only its input prefix.
 Training and evaluation use bins 24 through 30: 60 through 0 seconds before
-cycle end. Both Brownian baselines and every trained neural configuration
+cycle end. The Brownian baseline and every trained neural configuration
 are evaluated on training, validation, and test cycles.
 """
 
@@ -207,7 +207,7 @@ def run_pipeline(
     ----------
     train : bool, default=True
         Fit every RNN, GRU, and LSTM configuration in the grid below.
-        If False, run only the two Brownian baselines.
+        If False, run only the Brownian baseline.
     seeds : sequence of int, default=(0,)
         Initialization and dropout seeds. Fit the neural grid for each seed.
     learning_rate : float, default=0.001
@@ -224,14 +224,14 @@ def run_pipeline(
         batches from ``prepare_data``, with tensors on the execution device.
         ``scaling``: Training-only scaling constants returned by ``fit_scaling``.
         ``models`` holds models in evaluation mode, keyed by
-        ``("brownian",)``, ``("brownian_drift",)``, or neural
+        ``("brownian",)`` or neural
         configuration tuples in ``MODEL_COLUMNS`` order.
         ``forecasts[model_key][split]``: Float32 Up probabilities of shape
         ``(B, 7)`` for bins 24 through 30.
         Rows match the split's outcomes and cycle IDs.
         ``metrics`` is a Polars DataFrame of forecast scores and confusion
         counts from ``evaluate_forecasts``, with split and configuration
-        columns. Neural settings are null for baselines.
+        columns. Neural settings are null for the baseline.
         ``training`` is a Polars DataFrame of neural configurations and
         ``train_model`` summaries, empty when ``train=False``.
 
@@ -242,10 +242,7 @@ def run_pipeline(
     with ``torch.load(..., weights_only=False)``.
     """
     batches, scaling = prepare_data()
-    models = {
-        ("brownian",): BrownianBaseline(),
-        ("brownian_drift",): BrownianBaseline(estimate_drift=True),
-    }
+    models = {("brownian",): BrownianBaseline()}
     device = "mps" if torch.backends.mps.is_available() else "cpu"
 
     training = []
