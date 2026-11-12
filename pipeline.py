@@ -205,9 +205,7 @@ def _train_configuration(model_class, model_key, train_batch, val_batch, device)
     return model_key, model, summary
 
 
-def run_pipeline(
-    *, train=True, seeds=(0,), learning_rate=0.001, patience=100, n_jobs=4
-):
+def run_pipeline(*, train=True, seeds=(0,), patience=100, n_jobs=4):
     """Train models, evaluate every split, and cache the results.
 
     Parameters
@@ -217,8 +215,6 @@ def run_pipeline(
         If False, run only the Brownian baseline.
     seeds : sequence of int, default=(0,)
         Initialization and dropout seeds. Fit the neural grid for each seed.
-    learning_rate : float, default=0.001
-        Adam learning rate.
     patience : int, default=100
         Consecutive updates allowed without a new minimum validation BCE.
     n_jobs : int, default=4
@@ -269,8 +265,12 @@ def run_pipeline(
                 ("gru", GRUModel),
                 ("lstm", LSTMModel),
             ):
-                for hidden, layers, inter, output in product(
-                    (1, 2, 4, 8, 16), (1, 2, 4), (0.0, 0.25, 0.5), (0.0, 0.25, 0.5)
+                for hidden, layers, inter, output, learning_rate in product(
+                    (1, 2, 4, 8, 16),
+                    (1, 2, 4),
+                    (0.0, 0.25, 0.5),
+                    (0.0, 0.25, 0.5),
+                    (1e-5, 5e-5, 1e-4, 5e-4, 1e-3, 5e-3, 1e-2, 5e-2, 0.1, 0.5),
                 ):
                     # Inter-layer dropout has no effect on a single recurrent layer.
                     if layers == 1 and inter != 0.0:
