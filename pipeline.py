@@ -23,7 +23,12 @@ from models.lstm import LSTMModel
 from models.rnn import RNNModel
 
 TIME_INDEX = FEATURE_NAMES.index("fraction_remaining")
-RESEARCH_DIR = Path(__file__).resolve().parent / "research"
+NAS_PROJECT_DIR = Path("/soalnas/share/data/htdai/cs230_final_project")
+RESEARCH_DIR = (
+    NAS_PROJECT_DIR / "research"
+    if NAS_PROJECT_DIR.is_dir()
+    else Path(__file__).resolve().parent / "research"
+)
 # Bins 24 through 30 use zero-based indices 23 through 29.
 FORECAST_BINS = slice(23, 30)
 # Tuple-key order, also used for configuration columns in the result tables.
@@ -189,11 +194,13 @@ def _train_configuration(model_class, model_key, train_batch, val_batch, device)
     train_batch = {key: train_batch[key].to(device) for key in ("X", "y")}
     val_batch = {key: val_batch[key].to(device) for key in ("X", "y")}
     summary = train_model(model, train_batch, val_batch, learning_rate, patience)
-    # Transfer CPU models between processes; MPS tensors stay in their worker.
+    # Transfer CPU models between processes; accelerator tensors stay in their worker.
     model = model.cpu()
     # Release training buffers before the worker starts its next configuration.
     del train_batch, val_batch
-    if device == "mps":
+    if device == "cuda":
+        torch.cuda.empty_cache()
+    elif device == "mps":
         torch.mps.empty_cache()
     return model_key, model, summary
 
@@ -237,13 +244,21 @@ def run_pipeline(
 
     Notes
     -----
-    Workers share the MPS device when available, otherwise use CPU. Each run overwrites
+    Workers share the first visible CUDA GPU when available; otherwise,
+    they use MPS or CPU.
+    Results go to the NAS project's ``research`` folder on SOAL and the
+    repository's ``research`` folder locally. Each run overwrites
     ``RESEARCH_DIR / "results.pt"`` with the returned dictionary; reload
-    with ``torch.load(..., weights_only=False)``.
+    with ``torch.load(..., map_location="cpu", weights_only=False)``.
     """
     batches, scaling = prepare_data()
     models = {("brownian",): BrownianBaseline()}
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    if torch.cuda.is_available():
+        device = "cuda"
+    elif torch.backends.mps.is_available():
+        device = "mps"
+    else:
+        device = "cpu"
 
     training = []
     if train:
