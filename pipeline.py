@@ -270,7 +270,7 @@ def run_pipeline(*, train=True, seeds=(0,), patience=100, n_jobs=4):
                     (1, 2, 4),
                     (0.0, 0.25, 0.5),
                     (0.0, 0.25, 0.5),
-                    (1e-5, 5e-5, 1e-4, 5e-4, 1e-3, 5e-3, 1e-2, 5e-2, 0.1, 0.5),
+                    (1e-3, 5e-3, 1e-2, 5e-2, 0.1, 0.5),
                 ):
                     # Inter-layer dropout has no effect on a single recurrent layer.
                     if layers == 1 and inter != 0.0:
