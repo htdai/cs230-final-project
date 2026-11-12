@@ -1,0 +1,254 @@
+\documentclass{article}
+
+% Official CS230 milestone template; retain its typography and page geometry.
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath,amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\newcommand{\pagelimit}{3}
+% Match the proposal's course notice without modifying the supplied style file.
+\makeatletter
+\renewcommand{\@noticestring}{CS230: Deep Learning, Stanford University, CA}
+\makeatother
+
+\title{Up or Down? Deep Learning\\
+  for Bitcoin Prediction Markets}
+\author{David Dai \\ \texttt{htdai@stanford.edu}}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+\label{sec:introduction}
+
+Polymarket's rise has brought prediction markets into the spotlight, turning
+events in areas such as elections, sports, and asset prices into tradable
+contracts. \textbf{This project studies whether deep learning can improve
+  probability forecasts for five-minute Bitcoin Up/Down markets.} Each market
+covers one five-minute cycle and offers two contracts, Up and Down. An Up
+contract pays \$1 if Bitcoin's price is at least as high at the
+end of the cycle as at the start, and \$0 otherwise; Down pays the opposite.
+A new pair of contracts is offered for each successive five-minute cycle.
+
+Let $S_t^{\left(k\right)}$ denote the Bitcoin price $t$ seconds after cycle
+$k$ starts. The cycle's outcome is then
+\[
+  Y^{\left(k\right)}
+  =\mathbf{1}\left\{S_{300}^{\left(k\right)}\ge S_0^{\left(k\right)}\right\},
+  \qquad k=0,1,2,\ldots.
+\]
+Thus, Up and Down pay $Y^{\left(k\right)}$ and $1-Y^{\left(k\right)}$ dollars,
+respectively. Before the cycle ends, the contracts trade between \$0 and \$1.
+Buying Up at price $q$ gives expected profit $p-q$ before trading costs if
+its Up probability is $p$. Better probability forecasts could therefore help
+traders identify mispriced contracts and market makers hedge their exposures.
+
+The input to my models is the sequence of Binance Bitcoin prices and
+trading activity observed so far within a cycle, together with time remaining.
+A recurrent neural network maps this sequence to the probability of an Up
+outcome. The central comparison is with a Brownian motion baseline, which
+assumes independent Gaussian price changes with constant drift and volatility.
+Financial data need not satisfy these assumptions.
+\textbf{The goal is to learn predictive patterns from the observed price path
+  and trading activity without prescribing a particular departure from Brownian
+  dynamics.} At this milestone, I have assembled the dataset, evaluated the
+Brownian baseline, and built and tested a pipeline for training and evaluating
+RNN, GRU, and LSTM models. The neural pipeline is ready for large-scale
+training experiments.
+
+\section{Dataset}
+
+\paragraph{Sources and sample.}
+I use Binance Bitcoin trading data obtained through Tardis.dev for a
+separate doctoral research project.\footnote{\url{https://tardis.dev/}.}
+For outcomes, I implemented a downloader that matches historical Polymarket
+five-minute markets to their official settlement records using the official
+APIs.\footnote{Market identifiers:
+  \url{https://docs.polymarket.com/api-reference/markets/list-markets};
+  settlement records:
+  \url{https://docs.polymarket.com/api-reference/markets/get-resolution-state}.}
+The data cover February 12--April 8, 2026, in UTC and contain 16,121 examples:
+8,128 Up and 7,993 Down. Each example has one outcome and 30 ten-second
+Binance observations. Outcomes come from Polymarket; Binance supplies the
+input data.
+
+\paragraph{Inputs and preprocessing.}
+I align Binance observations and Polymarket outcomes by cycle timestamps and
+aggregate trading activity into ten-second bins. Table~\ref{tab:inputs} describes
+the five input features. Trading values are measured in USDT, a
+stablecoin pegged to the US dollar.
+
+\begin{table}[ht]
+  \centering
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}
+      >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Feature} & \textbf{Financial meaning and preprocessing}                      \\
+    \midrule
+    Standardized log trade count
+                     & Let $N$ be the number of executed Bitcoin trades in the bin.
+    Apply $\log\left(1+N\right)$, then standardize. The log transform
+    reduces right skewness by compressing unusually large trade counts.                  \\
+    \addlinespace[0.7em]
+    Standardized log total USDT notional
+                     & The total traded value $V$ is the sum of price $\times$ Bitcoin
+    quantity across trades in the bin. This measures the monetary size
+    of trading activity. Apply $\log\left(1+V\right)$, then standardize.                 \\
+    \addlinespace[0.7em]
+    Trade imbalance
+                     & Every trade has a buyer and a seller; the initiating side accepts
+    the other's quote. Let $V_b$ and $V_s$ be the total values
+    of buyer- and seller-initiated trades, so $V_b+V_s=V$, the total
+    notional above. Use $\frac{V_b-V_s}{V_b+V_s}$, in
+    $\left[-1,1\right]$. Positive values indicate more buyer-initiated
+    trading value. Set the feature to zero if there are no trades.                       \\
+    \addlinespace[0.7em]
+    Scaled cumulative return
+                     & In cycle $k$, $P_0^{\left(k\right)}$ is the Bitcoin price
+    on Binance at the start of the cycle and
+    $P_t^{\left(k\right)}$ the price at ten-second bin ends,
+    $t=10,20,\ldots,300$ seconds. The cumulative return
+    $r_t^{\left(k\right)}=P_t^{\left(k\right)}/P_0^{\left(k\right)}-1$
+    measures the proportional price change since opening. Divide it
+    by its training root mean square without centering.                                  \\
+    \addlinespace[0.7em]
+    Fraction remaining
+                     & Seconds from bin end to cycle end, divided by 300. This gives
+    the fraction of the five-minute cycle still remaining.                               \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Five preprocessed features for each completed ten-second bin.}
+  \label{tab:inputs}
+\end{table}
+
+Only trade count, total notional, and cumulative return require estimated
+normalization parameters. I estimate these once using all training cycles
+and bins, then apply the same normalization to the validation and test sets.
+Each full batch has shape $\left(B,30,5\right)$.
+
+\paragraph{Splits and forecast times.}
+The split uses whole cycles in chronological order: the earliest 20\%
+form validation (3,224 cycles), the middle 60\% training (9,672), and the
+latest 20\% testing (3,225). I place validation before training to fit model
+parameters on data closer to the test period, while using the earlier
+validation block for hyperparameter selection and early stopping.
+I evaluate forecasts at the ends of bins 24 through 30, corresponding to
+60, 50, \ldots, 0 seconds remaining. This focuses the project on short-horizon
+prediction near settlement, using at least four minutes of observed trading
+activity. Each prediction uses only observations through that bin.
+Bin 30 provides a sanity check of model performance with the full cycle
+observed. At this point, Binance's final price direction matches Polymarket's
+official outcome in 97.19\%, 97.24\%, and 96.84\% of training, validation,
+and test cycles, respectively.\footnote{The settlement price $S_t^{\left(k\right)}$
+  in Section~\ref{sec:introduction} comes from Chainlink's BTC/USD stream \cite{polymarket2026rules}, which aggregates
+  Bitcoin prices across multiple exchanges \cite{chainlink2026sources}.
+  In 2026 Q1, Binance led centralized exchanges in spot trading volume
+  \cite{coingecko2026q1}; it has also been identified as a leading venue
+  for Bitcoin price discovery \cite{cosenza2025price}.
+  Its price $P_t^{\left(k\right)}$ provides
+  a close albeit imperfect proxy for $S_t^{\left(k\right)}$.}
+
+\section{Approach}
+
+\paragraph{Brownian baseline.}
+I apply Brownian motion \cite{shreve2004stochastic} to Table~\ref{tab:inputs}'s
+unscaled cumulative return $r_t^{\left(k\right)}$.
+The Up forecast is the probability of
+$r_{300}^{\left(k\right)}\ge0$, equivalently
+$P_{300}^{\left(k\right)}\ge P_0^{\left(k\right)}$.
+Let $\sigma_t^{\left(k\right)}$ be the sample standard deviation of observed
+ten-second return increments.
+With $m=\left(300-t\right)/10$ bins remaining, I extrapolate the observed mean
+increment, setting the per-bin drift to
+$\widehat{\mu}_t^{\left(k\right)}=10r_t^{\left(k\right)}/t$.
+Given observed history $\mathcal{F}_t^{\left(k\right)}$ and fixed estimates,
+for $t<300$ and $\sigma_t^{\left(k\right)}>0$,
+\[
+  r_{300}^{\left(k\right)}\mid\mathcal{F}_t^{\left(k\right)}
+  \sim\mathcal{N}\left(
+  r_t^{\left(k\right)}+m\widehat{\mu}_t^{\left(k\right)}
+  =\frac{300}{t}r_t^{\left(k\right)},
+  m\left(\sigma_t^{\left(k\right)}\right)^2
+  \right)
+  \quad\Longrightarrow\quad
+  \widehat{p}^{\left(k\right)}_t
+  =\Phi\left(\frac{300r_t^{\left(k\right)}}
+  {t\sigma_t^{\left(k\right)}\sqrt{m}}\right).
+\]
+Here $\Phi$ is the standard normal CDF. If $t<300$ and
+$\sigma_t^{\left(k\right)}=0$, I assign probabilities $1$, $0$, or $1/2$
+when $r_t^{\left(k\right)}$ is positive, negative, or zero, respectively, using $1/2$
+as a neutral fallback. At $t=300$, the baseline predicts Up if the final
+return is nonnegative, including ties.
+
+\paragraph{Recurrent models.}
+I implemented an RNN, a GRU, and an LSTM
+\cite{goodfellow2016deep,cho2014learning,hochreiter1997lstm} in PyTorch \cite{paszke2019pytorch}.
+All process the bins in order and share a sigmoid output head across time:
+$\widehat{p}^{\left(k\right)}_t
+  =\sigma\left(w^\top h^{\left(k\right)}_t+b\right)$,
+where $h^{\left(k\right)}_t$ is the hidden state at $t$ seconds into the cycle.
+Hidden states start at zero for each cycle, and the forward-only recurrence prevents
+later observations from entering an earlier forecast. I apply dropout between stacked
+recurrent layers and separately before the output head.
+
+\paragraph{Training and evaluation.}
+The training pipeline implements full-batch Adam \cite{kingma2015adam}
+with binary cross-entropy loss averaged over cycles and the seven forecast bins.
+Early stopping restores
+the checkpoint with the lowest validation loss after 100 updates
+without improvement. The Brier score is the primary evaluation metric,
+with ROC-AUC and accuracy at a probability threshold of 0.5 as secondary metrics.
+I compute these separately at each bin. Confusion counts are also implemented
+for subsequent error analysis.
+
+\section{Partial Results}
+
+\paragraph{Brownian baseline.}
+Figure~\ref{fig:brownian} reports performance by bin on training and validation
+cycles; the baseline does not learn parameters across cycles. Forecasts improve
+as cycle end approaches. At the 0.5 probability threshold, the baseline reduces
+to a simple rule: predict Up if $P_t^{\left(k\right)}\ge P_0^{\left(k\right)}$
+and Down otherwise. This rule already achieves high accuracy, setting a high
+bar for the recurrent models.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/brownian_baseline.pdf}
+  \caption{Per-bin Brownian results for 9,672 training and 3,224 validation cycles.}
+  \label{fig:brownian}
+\end{figure}
+
+\paragraph{Remaining work.}
+I will train the three recurrent architectures across hidden sizes, depths,
+dropout rates, and learning rates, and check robustness across seeds. After
+selecting configurations on validation data, I will compare the neural models
+with the Brownian baseline on the test set using per-bin metrics,
+calibration plots, and confusion matrices. For promising models, I will
+conduct an interpretability analysis to examine which price patterns and
+aspects of trading activity influence their forecasts.
+
+\section*{AI Disclosure}
+I used Codex to assist with literature review, code implementation and checks,
+and editing and formatting this report. I reviewed the milestone and take full
+responsibility for its content.
+
+\clearpage
+\section*{References}
+\renewcommand{\bibsection}{}
+\medskip
+{\small
+  \bibliographystyle{plainnat}
+  \bibliography{references}
+}
+\end{document}
