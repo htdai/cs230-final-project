@@ -92,7 +92,7 @@ def evaluate_forecasts(probabilities, outcomes, fraction_remaining):
     )
 
 
-def train_model(model, train_batch, val_batch, learning_rate=0.001, patience=120):
+def train_model(model, train_batch, val_batch, learning_rate=0.001, patience=100):
     """Fit one recurrent model and restore its best validation checkpoint.
 
     Parameters
@@ -106,7 +106,7 @@ def train_model(model, train_batch, val_batch, learning_rate=0.001, patience=120
         shape ``(B,)``, with Down=0 and Up=1. Batch sizes may differ.
     learning_rate : float, default=0.001
         Adam learning rate.
-    patience : int, default=120
+    patience : int, default=100
         Consecutive updates allowed without a new minimum validation BCE.
 
     Returns
@@ -199,7 +199,7 @@ def _train_configuration(model_class, model_key, train_batch, val_batch, device)
 
 
 def run_pipeline(
-    *, train=True, seeds=(0,), learning_rate=0.001, patience=120, n_jobs=4
+    *, train=True, seeds=(0,), learning_rate=0.001, patience=100, n_jobs=4
 ):
     """Train models, evaluate every split, and cache the results.
 
@@ -212,7 +212,7 @@ def run_pipeline(
         Initialization and dropout seeds. Fit the neural grid for each seed.
     learning_rate : float, default=0.001
         Adam learning rate.
-    patience : int, default=120
+    patience : int, default=100
         Consecutive updates allowed without a new minimum validation BCE.
     n_jobs : int, default=4
         Independent training processes; 1 runs sequentially.
