@@ -1,6 +1,7 @@
 """Plot forecast scores by bin for the selected recurrent model and Brownian baseline.
 
-Select by mean validation BCE and average recurrent scores across seeds.
+Select the smallest recurrent model within tolerance of the best mean
+validation BCE and average its forecast scores across seeds.
 """
 
 from pathlib import Path
@@ -12,6 +13,8 @@ import torch
 import pipeline
 
 CONFIG_COLUMNS = pipeline.MODEL_COLUMNS[:-1]
+# Maximum increase over the lowest mean validation BCE.
+LOSS_TOLERANCE = 0.001
 METRIC_TITLES = {"brier": "Brier score ↓", "roc_auc": "ROC-AUC ↑", "accuracy": "Accuracy (%) ↑"}
 SERIES = (
     ("train", "training", "#0072B2"),
@@ -20,8 +23,8 @@ SERIES = (
 )
 
 
-def score_bins(training, metrics):
-    """Select the configuration with the lowest mean validation BCE and score its bins.
+def score_bins(training, metrics, models):
+    """Score the smallest recurrent configuration within the validation BCE tolerance.
 
     Parameters
     ----------
@@ -29,6 +32,8 @@ def score_bins(training, metrics):
         Validation BCE for each recurrent configuration and seed.
     metrics : polars.DataFrame
         Forecast scores for each model, split, bin, and seed.
+    models : dict of tuple to torch.nn.Module
+        Saved models keyed by configuration and seed in ``pipeline.MODEL_COLUMNS`` order.
 
     Returns
     -------
@@ -38,10 +43,18 @@ def score_bins(training, metrics):
         Scores by model, split, and one-based bin, with recurrent scores
         averaged across seeds.
     """
-    selected = (
+    candidates = (
         training.group_by(*CONFIG_COLUMNS)
         .agg(pl.col("val_bce").mean())
-        .sort("val_bce", *CONFIG_COLUMNS).head(1)
+        .filter(pl.col("val_bce") <= pl.col("val_bce").min() + LOSS_TOLERANCE)
+    )
+    parameter_counts = [
+        sum(p.numel() for p in models[(*config, 0)].parameters())
+        for config in candidates.select(*CONFIG_COLUMNS).iter_rows()
+    ]
+    selected = (
+        candidates.with_columns(n_params=pl.Series(parameter_counts))
+        .sort("n_params", "val_bce", *CONFIG_COLUMNS).head(1)
     )
     recurrent = metrics.join(selected, on=CONFIG_COLUMNS, how="semi")
     baseline = metrics.filter(pl.col("model") == "brownian")
@@ -89,7 +102,7 @@ def main():
     """Load the saved scores and write the comparison figure."""
     path = pipeline.RESEARCH_DIR / "results.pt"
     results = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
-    model, scores = score_bins(results["training"], results["metrics"])
+    model, scores = score_bins(results["training"], results["metrics"], results["models"])
     del results
     output_dir = Path(__file__).resolve().parent / "figures"
     output_dir.mkdir(mode=0o700, exist_ok=True)

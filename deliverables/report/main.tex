@@ -237,32 +237,42 @@ dropout seeds, for 32,400 models in total. I select the configuration with the
 lowest validation loss averaged over seeds; the test set is used only for the
 final comparison.
 
+\paragraph{Tuning results.}
+Appendix~\ref{sec:appendix} shows how training and validation loss vary with
+each hyperparameter. A hidden size of one clearly hurts, as does a learning
+rate of 0.5 for the RNN and GRU; otherwise, validation loss changes little, often by less than its
+variation across seeds. RNNs forecast best. The lowest validation loss,
+0.3023 with a seed standard deviation of 0.0004, belongs to an RNN with hidden
+size 32, four layers, inter-layer dropout 0.25, no output dropout, and
+learning rate 0.005. The best GRU and LSTM reach 0.3044 and 0.3054.
+Validation scores are worse than training scores for every model, but the gap
+is not evidence of overfitting: the Brownian baseline, which fits no
+parameters across cycles, shows a similar gap. The validation period is simply
+harder to forecast.
+
 \paragraph{Selected model.}
-The selected model is an RNN with hidden size 32, four layers, inter-layer
-dropout 0.25, no output dropout, and learning rate 0.005. Its validation loss
-is 0.3023, with a standard deviation of 0.0004 across seeds. All six
-configurations within 0.001 of this loss are RNNs; the best GRU and LSTM reach
-0.3044 and 0.3054, about five and seven seed standard deviations worse.
-The number of layers, dropout rates, and learning rate are optimal inside the
-grid. Hidden size is optimal at the largest value, but validation loss has
-already flattened: the best RNNs with hidden sizes 4, 16, and 32 reach 0.3030,
-0.3026, and 0.3023. Wider networks are therefore unlikely to help. Validation
-scores are worse than training scores for every model, but the gap is not
-evidence of overfitting: the Brownian baseline, which fits no parameters across
-cycles, shows a similar gap. The validation period is simply harder to
-forecast.
+Because Section~\ref{sec:interpretability} examines what the model has
+learned, I select the simplest model that forecasts about as well as the best
+one, rather than the best one itself. Among configurations within 0.001 of the
+lowest validation loss, I choose the one with the fewest parameters: an RNN
+with hidden size 4, two layers, no dropout, and learning rate 0.1. It has 89
+parameters, about 85 times fewer than the best configuration's 7,617. Its
+validation loss of 0.3030 is only 0.0007 higher, comparable to its own seed
+standard deviation of 0.0007, and remains below the best GRU and LSTM. On the
+test set, the two RNNs are practically indistinguishable, with Brier scores of
+0.0922 and 0.0921.
 
 \paragraph{Comparison with the Brownian baseline.}
 Figure~\ref{fig:comparison} reports both models by bin. Forecasts improve as
-cycle end approaches. On the test set, the RNN lowers the Brier score from
-0.0987 to 0.0921, or 6.7\%, averaged over bins; each of the 10 seeds scores
-between 0.0919 and 0.0925. The reduction is 5--7\% in bins 24 through 29 and
-22\% in bin 30, where the baseline's forecasts are certain. ROC-AUC rises from
-0.929 to 0.942. Accuracy is almost unchanged, at 87.4\% against 87.3\%: at the
-0.5 threshold, the baseline reduces to predicting Up if
+cycle end approaches. On the test set, the selected RNN lowers the Brier score
+from 0.0987 to 0.0922, or 6.6\%, averaged over bins; each of the 10 seeds
+scores between 0.0920 and 0.0926. The reduction is 5--6\% in bins 24 through
+29 and 25\% in bin 30, where the baseline's forecasts are certain. ROC-AUC
+rises from 0.929 to 0.942. Accuracy is almost unchanged, at 87.4\% against
+87.3\%: at the 0.5 threshold, the baseline reduces to predicting Up if
 $P_t^{\left(k\right)}\ge P_0^{\left(k\right)}$ and Down otherwise, and the
-RNN makes the same call for 98\% of test forecasts. Its gains come from better probabilities
-rather than different directional calls.
+RNN makes the same call for 98\% of test forecasts. Its gains come from better
+probabilities rather than different directional calls.
 
 \begin{figure}[ht]
   \centering
@@ -299,7 +309,35 @@ the report and take full responsibility for its content.
 }
 
 \appendix
-\section{Appendix}
+\section{Hyperparameter tuning details}
 \label{sec:appendix}
-\placeholder{Optional: additional figures and full hyperparameter tables.}
+
+Figure~\ref{fig:hyperparameters} shows, for each architecture and each value
+of one hyperparameter, the configuration with the lowest validation loss
+among all configurations with that value, so the other hyperparameters are
+re-tuned at every point. Losses are averaged over cycles, the seven forecast
+bins, and 10 seeds; error bars show one standard deviation across seeds.
+The lowest point of every validation curve for an architecture is therefore
+its best configuration overall. Training and validation losses use separate
+axes because the validation period is harder for every model, including the
+Brownian baseline.
+
+Validation loss falls sharply from hidden size one to two and is nearly flat
+from four onward. For the RNN, the best losses at hidden sizes 4, 16, and 32
+are 0.3030, 0.3026, and 0.3023, so wider networks are unlikely to help. The
+best number of layers lies inside the grid for every architecture, and eight
+layers never help. Dropout rarely improves validation loss: the best GRU and
+LSTM use none, and the best RNN uses only inter-layer dropout. Learning rates
+from 0.005 to 0.1 perform similarly, while 0.5 is clearly worse for the RNN
+and GRU. Training and validation losses usually move together, so the grid
+shows little sign of overfitting.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/hyperparameters_bce.pdf}
+  \caption{Training (left axes) and validation (right axes) loss for the
+    best configuration at each hyperparameter value.}
+  \label{fig:hyperparameters}
+\end{figure}
+
 \end{document}
