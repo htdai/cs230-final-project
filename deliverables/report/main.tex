@@ -223,35 +223,59 @@ for subsequent error analysis.
 \section{Experiments and Results}
 \label{sec:results}
 
-\paragraph{Brownian baseline.}
-Figure~\ref{fig:brownian} reports performance by bin on training and validation
-cycles; the baseline does not learn parameters across cycles. Forecasts improve
-as cycle end approaches. At the 0.5 probability threshold, the baseline reduces
-to a simple rule: predict Up if $P_t^{\left(k\right)}\ge P_0^{\left(k\right)}$
-and Down otherwise. This rule already achieves high accuracy, setting a high
-bar for the recurrent models.
+\subsection{Hyperparameter tuning and comparison with the baseline}
+\label{sec:tuning}
+
+\paragraph{Grid search.}
+I trained each architecture on every combination of hidden size
+$\left\{1,2,4,8,16,32\right\}$, number of layers $\left\{1,2,4,8\right\}$,
+inter-layer dropout $\left\{0,0.25,0.5\right\}$ (with two or more layers),
+output dropout $\left\{0,0.25,0.5\right\}$, and learning rate
+$\left\{0.001,0.005,0.01,0.05,0.1,0.5\right\}$. This gives 1,080
+configurations per architecture. Each was trained with 10 initialization and
+dropout seeds, for 32,400 models in total. I select the configuration with the
+lowest validation loss averaged over seeds; the test set is used only for the
+final comparison.
+
+\paragraph{Selected model.}
+The selected model is an RNN with hidden size 32, four layers, inter-layer
+dropout 0.25, no output dropout, and learning rate 0.005. Its validation loss
+is 0.3023, with a standard deviation of 0.0004 across seeds. All six
+configurations within 0.001 of this loss are RNNs; the best GRU and LSTM reach
+0.3044 and 0.3054, about five and seven seed standard deviations worse.
+The number of layers, dropout rates, and learning rate are optimal inside the
+grid. Hidden size is optimal at the largest value, but validation loss has
+already flattened: the best RNNs with hidden sizes 4, 16, and 32 reach 0.3030,
+0.3026, and 0.3023. Wider networks are therefore unlikely to help. Validation
+scores are worse than training scores for every model, but the gap is not
+evidence of overfitting: the Brownian baseline, which fits no parameters across
+cycles, shows a similar gap. The validation period is simply harder to
+forecast.
+
+\paragraph{Comparison with the Brownian baseline.}
+Figure~\ref{fig:comparison} reports both models by bin. Forecasts improve as
+cycle end approaches. On the test set, the RNN lowers the Brier score from
+0.0987 to 0.0921, or 6.7\%, averaged over bins; each of the 10 seeds scores
+between 0.0919 and 0.0925. The reduction is 5--7\% in bins 24 through 29 and
+22\% in bin 30, where the baseline's forecasts are certain. ROC-AUC rises from
+0.929 to 0.942. Accuracy is almost unchanged, at 87.4\% against 87.3\%: at the
+0.5 threshold, the baseline reduces to predicting Up if
+$P_t^{\left(k\right)}\ge P_0^{\left(k\right)}$ and Down otherwise, and the
+RNN makes the same call for 98\% of test forecasts. Its gains come from better probabilities
+rather than different directional calls.
 
 \begin{figure}[ht]
   \centering
-  \includegraphics[width=\linewidth]{figures/brownian_baseline.pdf}
-  \caption{Per-bin Brownian results for 9,672 training and 3,224 validation cycles.}
-  \label{fig:brownian}
+  \includegraphics[width=\linewidth]{figures/baseline_comparison.pdf}
+  \caption{Per-bin results for the selected RNN (solid, mean over 10 seeds)
+    and the Brownian baseline (dashed) on 9,672 training, 3,224 validation,
+    and 3,225 test cycles.}
+  \label{fig:comparison}
 \end{figure}
 
-\paragraph{Recurrent models.}
-\placeholder{Experimental setup, hyperparameter grid, test-set comparison with
-  the Brownian baseline, calibration plots, confusion matrices, and error
-  analysis.}
-
-% Plan carried over from the milestone:
-% \paragraph{Remaining work.}
-% I will train the three recurrent architectures across hidden sizes, depths,
-% dropout rates, and learning rates, and check robustness across seeds. After
-% selecting configurations on validation data, I will compare the neural models
-% with the Brownian baseline on the test set using per-bin metrics,
-% calibration plots, and confusion matrices. For promising models, I will
-% conduct an interpretability analysis to examine which price patterns and
-% aspects of trading activity influence their forecasts.
+\subsection{Interpretability}
+\label{sec:interpretability}
+\placeholder{What the selected model has learned.}
 
 \section{Conclusion and Future Work}
 \placeholder{Summarize the report, identify the highest-performing models and
