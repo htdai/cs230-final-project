@@ -323,14 +323,14 @@ the report and take full responsibility for its content.
 Figure~\ref{fig:hyperparameters} shows, for each architecture and each value
 of one hyperparameter, the configuration with the lowest validation loss
 among all configurations with that value, so the other hyperparameters are
-re-tuned at every point. \pending{The training curve shows the training loss of
-the same configuration; it is not re-tuned separately.} Losses are averaged over cycles, the seven forecast
-bins, and 10 seeds; error bars \pending{span the minimum and maximum across
+re-tuned at every point. The training curve shows the training loss of
+the same configuration; it is not re-tuned separately. Losses are averaged over cycles, the seven forecast
+bins, and 10 seeds; error bars span the minimum and maximum across
 seeds. Each validation curve therefore bottoms out at the architecture's best
 configuration overall. Training and validation losses have separate axes
 because every model, including the Brownian baseline, scores worse on the
 validation period; on a shared axis, this gap would hide the differences
-between hyperparameter values.}
+between hyperparameter values.
 
 \pending{Table~\ref{tab:hyperparameters} summarizes the effect of each
 hyperparameter.} Training and validation losses usually move together, so the
@@ -343,7 +343,7 @@ tuned RNNs, especially deep or narrow ones, are often unstable.}
 
 \begin{table}[ht]
   \centering
-  \pending{\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}
       >{\raggedright\arraybackslash}p{0.74\linewidth}@{}}
     \toprule
     \textbf{Hyperparameter} & \textbf{Effect on validation loss} \\
@@ -361,12 +361,13 @@ tuned RNNs, especially deep or narrow ones, are often unstable.}
     Output dropout & Never helps: the best configuration of every architecture
     uses none. \\
     \addlinespace[0.4em]
-    Learning rate & For the RNN and GRU, rates from 0.005 to 0.1 perform
-    similarly and 0.5 is clearly worse. The LSTM prefers 0.05 to 0.1. \\
+    Learning rate & \pending{Rates from 0.005 to 0.1 perform similarly for the
+    RNN, as do rates from 0.001 to 0.1 for the GRU; 0.5 is clearly worse for
+    both.} The LSTM prefers 0.05 to 0.1. \\
     \bottomrule
-  \end{tabular}}
-  \caption{\pending{Effect of each hyperparameter, based on
-      Figure~\ref{fig:hyperparameters}.}}
+  \end{tabular}
+  \caption{Effect of each hyperparameter, based on
+      Figure~\ref{fig:hyperparameters}.}
   \label{tab:hyperparameters}
 \end{table}
 
