@@ -100,8 +100,9 @@ of stocks, whereas I forecast a single asset within five minutes. Closer in
 horizon, Sirignano and Cont train LSTM-based models on tick-level
 order-book data and find that one model pooled across stocks predicts the
 direction of the next price move better than stock-specific models
-\cite{sirignano2019universal}. I use coarser trade-based features, but my
-target is fixed by the contract's settlement rule.
+\cite{sirignano2019universal}. I instead forecast whether the price ends a
+five-minute cycle above its opening value, from ten-second summaries of
+returns and trading activity rather than the full order book.
 
 \paragraph{Simple baselines.}
 Zeng et al.\ show that one-layer linear models often match or beat Transformer
