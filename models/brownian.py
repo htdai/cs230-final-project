@@ -52,14 +52,12 @@ class BrownianBaseline(nn.Module):
     ratio, so unscaled prices are not needed.
 
     The first bin receives NaN because a sample standard deviation
-    requires at least two increments. With zero estimated diffusion, a positive
-    projected return receives 1, a negative return receives 0, and a zero
-    return receives 0.5 while time remains.
-
-    At zero time remaining, the output is the indicator of a nonnegative
-    Binance return. This prediction is evaluated against the official
-    Polymarket outcome, which can differ because settlement uses a different
-    price source.
+    requires at least two increments. With zero estimated diffusion or zero
+    time remaining, the Up probability is 1, 0, or 0.5 for a positive,
+    negative, or zero projected return, respectively. At cycle end the
+    projected return is the final Binance return. An exact Binance tie
+    carries no information about the outcome because Polymarket settles
+    using Chainlink prices.
     """
 
     def forward(self, X):
@@ -77,7 +75,9 @@ class BrownianBaseline(nn.Module):
         torch.Tensor
             Float32 Up probabilities of shape ``(B, T)`` on the input device.
             Cycle and bin order match ``X``. Each column uses only that cycle's
-            observations through that bin. The first column is NaN.
+            observations through that bin. The first column is NaN. At cycle
+            end, positive, negative, and zero cumulative returns receive 1,
+            0, and 0.5, respectively.
         """
 
         cumulative_return = X[:, :, RETURN_INDEX]  # Shape (B, T)
@@ -109,8 +109,4 @@ class BrownianBaseline(nn.Module):
 
         # Avoid division by zero; a zero projected return then gives 0.5.
         z = final_mean / final_std.clamp_min(torch.finfo(X.dtype).tiny)  # Shape (B, T)
-        probabilities = torch.special.ndtr(z)  # Shape (B, T)
-
-        # At cycle end, predict Up for a nonnegative Binance return, including ties.
-        endpoint = (cumulative_return >= 0).to(X.dtype)  # Shape (B, T)
-        return torch.where(remaining_bins == 0, endpoint, probabilities)  # Shape (B, T)
+        return torch.special.ndtr(z)  # Shape (B, T)
