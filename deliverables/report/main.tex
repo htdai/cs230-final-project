@@ -323,10 +323,12 @@ activation,\footnote{The share is $1-\sum_k\left(a^{\left(k\right)}-
 dominates what the neurons encode. All four are smooth
 steps in the return. Neurons 1 and 4 switch near zero: neuron 1 sharply,
 recording whether the price is above its opening value, and neuron 4
-gradually, tracking the size of the move. They follow the Brownian forecast's
-signal closely, with correlations of 0.95 and 0.97 with the argument of
-$\Phi$. Neurons 2 and 3 switch only after a fall of about 9 basis points or a
-rise of about 11.
+gradually, tracking the size of the move. Neurons 2 and 3 instead flag
+large moves: neuron 2 turns toward Down only after a fall of about 9 basis
+points, and neuron 3 toward Up only after a rise of about 11. Beyond these
+moves the outcome is nearly settled: 0.5\% of the cycles below the first and
+99.9\% above the second settle Up. These two neurons thus mark when the
+forecast can approach 0 or 1.
 
 \begin{figure}[ht]
   \centering

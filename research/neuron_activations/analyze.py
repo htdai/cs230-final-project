@@ -2,8 +2,9 @@
 
 Plot signed activations against cumulative return for all cycles and show
 mean activations at mean returns for the equal-count return bins. Print the readout,
-response statistics, and correlations before and after subtracting each
-group's mean activation.
+response statistics, the share of Up outcomes beyond the switching points of
+neurons 2 and 3, and correlations before and after subtracting each bin's mean
+activation.
 """
 
 from pathlib import Path
@@ -132,15 +133,27 @@ def main():
         f"{'Neuron':<6} {'Switch (bp)':>11} {'|a| > 0.999':>11}"
         f" {'r(Return)':>10} {'r(Sign)':>9} {'r(Brownian z)':>14} {'r(Volatility)':>14}"
     )
+    crossings = []
     for neuron, (activation, share, row) in enumerate(
         zip(group_activations.T, saturation, correlations), start=1,
     ):
         crossing = switching_point(group_returns, activation)
+        crossings.append(crossing)
         switch = f"{crossing:+.2f}" if crossing is not None else "n/a"
         print(
             f"{neuron:<6} {switch:>11} {share:11.1%}"
             f" {row[0]:+10.3f} {row[1]:+9.3f} {row[2]:+14.3f} {row[3]:+14.3f}"
         )
+
+    # Outcomes beyond the switching points of neurons 2 (fall) and 3 (rise).
+    outcomes = torch.cat([results["batches"][split]["y"] for split in splits]).numpy()
+    fall, rise = returns < crossings[1], returns > crossings[2]
+    for label, mask in (
+        (f"Return below neuron 2's switch ({crossings[1]:+.2f} bp)", fall),
+        (f"Return above neuron 3's switch ({crossings[2]:+.2f} bp)", rise),
+        ("Return between the two switches", ~fall & ~rise),
+    ):
+        print(f"{label}: {mask.mean():.1%} of cycles, Up share {outcomes[mask].mean():.3f}")
 
     residuals = np.empty_like(signed_activations)
     for indices, mean in zip(return_groups, group_activations):
