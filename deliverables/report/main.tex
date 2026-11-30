@@ -233,22 +233,23 @@ $\left\{1,2,4,8,16,32\right\}$, number of layers $\left\{1,2,4,8\right\}$,
 inter-layer dropout $\left\{0,0.25,0.5\right\}$ (with two or more layers),
 output dropout $\left\{0,0.25,0.5\right\}$, and learning rate
 $\left\{0.001,0.005,0.01,0.05,0.1,0.5\right\}$. This gives 1,080
-configurations per architecture. Each was trained with \pending{10 seeds, each
-setting both the initialization and the dropout masks,} for 32,400 models in
+configurations per architecture. Each was trained with 10 seeds, each
+setting both the initialization and the dropout masks, for 32,400 models in
 total.
 
 \paragraph{Tuning results.}
 Appendix~\ref{sec:appendix} shows how training and validation loss vary with
-each hyperparameter. A hidden size of one clearly hurts, as does a learning
-rate of 0.5 for the RNN and GRU; otherwise, validation loss changes little, often by less than its
-variation across seeds. RNNs forecast best. The lowest validation loss,
+each hyperparameter\pending{ and summarizes each effect}. A hidden size of one
+clearly hurts, as does a learning rate of 0.5 for the RNN and GRU; otherwise,
+validation loss changes little, often by less than \pending{its range across
+seeds}. RNNs forecast best. The lowest validation loss,
 0.3023 with a seed standard deviation of 0.0004, belongs to an RNN with hidden
 size 32, four layers, inter-layer dropout 0.25, no output dropout, and
 learning rate 0.005. The best GRU and LSTM reach 0.3044 and 0.3054.
-Validation scores are worse than training scores for every model, but the gap
-is not evidence of overfitting: the Brownian baseline, which fits no
-parameters across cycles, shows a similar gap. The validation period is simply
-harder to forecast.
+\pending{Validation scores are worse than training scores for every model,
+including the Brownian baseline, which fits no parameters across cycles, so
+much of this gap reflects a harder validation period rather than
+overfitting.}
 
 \paragraph{Selected model.}
 \pending{Conventionally, I would select the configuration with the lowest
