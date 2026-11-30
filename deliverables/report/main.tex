@@ -526,28 +526,51 @@ almost unchanged.
 \label{sec:alternatives}
 
 \pending{The three variants in Figure~\ref{fig:response} keep the Brownian
-baseline's standardized return, the argument of $\Phi$ in Section~\ref{sec:methods},
+baseline's standardized return, the argument of $\Phi$ in
+Section~\ref{sec:methods},
 \[
   z^{\left(k\right)}_t=\frac{300r_t^{\left(k\right)}}
   {t\sigma_t^{\left(k\right)}\sqrt{m}},
 \]
-and replace only the function that maps it to a probability. The stretched
-normal forecasts $\Phi\left(z/c\right)$, the Student-$t$ forecasts
-$F_\nu\left(z\right)$, and the stretched Student-$t$ forecasts
-$F_\nu\left(z/c\right)$, where $F_\nu$ is the CDF of a Student-$t$
-distribution with $\nu$ degrees of freedom. For each of bins 24 through 29, I
-fit $c$ and $\nu$ on training cycles by minimizing the mean binary
-cross-entropy, the loss used to train the RNN, with the Nelder--Mead method in
-SciPy applied to $\log c$ and $\log\nu$. Each variant has at most two
-parameters, so no regularization or validation split is needed.
+and replace only the function that maps it to a probability. With a scale $c$
+and $F_\nu$ the CDF of a Student-$t$ distribution with $\nu$ degrees of
+freedom, the stretched normal forecasts $\Phi\left(z/c\right)$, the Student-$t$
+forecasts $F_\nu\left(z\right)$, and the stretched Student-$t$ forecasts
+$F_\nu\left(z/c\right)$. For each of bins 24 through 29, I fit $c$ and $\nu$ by
+minimizing the binary cross-entropy loss averaged over training cycles, using
+the Nelder--Mead method in SciPy on $\log c$ and $\log\nu$. Each variant has at
+most two parameters, so no regularization or validation split is needed.
 Figure~\ref{fig:response} applies the bin-29 fits to all cycles.
 
-The fitted scale of the stretched normal ranges from 1.8 to 2.3, and the
-fitted Student-$t$ has 1.6 to 1.9 degrees of freedom. In the stretched
-Student-$t$, $\nu$ ranges from 1.6 to 2.0 and $c$ from 0.9 to 1.1, so the extra
-scale adds little. Table~\ref{tab:alternatives} reports test Brier scores:
-widening the normal recovers about a quarter of the RNN's gain over the
-Brownian baseline, and the Student-$t$ about half.}
+Table~\ref{tab:alternative-fits} reports the fitted parameters. The stretched
+normal widens the normal by a factor of 1.8 to 2.3, and the Student-$t$ has 1.6
+to 1.9 degrees of freedom. In the stretched Student-$t$, the scale stays between
+0.9 and 1.1, so it adds little to the Student-$t$.
+Table~\ref{tab:alternatives} reports test Brier scores: the stretched normal
+recovers about a quarter of the RNN's gain over the Brownian baseline, and the
+Student-$t$ about half.}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{@{}ccccc@{}}
+    \toprule
+    & \textbf{Stretched normal} & \textbf{Student-$t$} &
+    \multicolumn{2}{c}{\textbf{Stretched Student-$t$}} \\
+    \cmidrule(lr){2-2}\cmidrule(lr){3-3}\cmidrule(l){4-5}
+    \textbf{Bin} & $c$ & $\nu$ & $\nu$ & $c$ \\
+    \midrule
+    24 & 1.88 & 1.56 & 1.86 & 1.12 \\
+    25 & 1.82 & 1.77 & 1.87 & 1.04 \\
+    26 & 1.85 & 1.80 & 1.91 & 1.04 \\
+    27 & 1.88 & 1.87 & 2.03 & 1.06 \\
+    28 & 2.03 & 1.81 & 1.80 & 1.00 \\
+    29 & 2.27 & 1.74 & 1.56 & 0.90 \\
+    \bottomrule
+  \end{tabular}
+  \caption{\pending{Parameters of the three variants of the Brownian baseline,
+      fitted on training cycles in each bin.}}
+  \label{tab:alternative-fits}
+\end{table}
 
 \begin{table}[H]
   \centering
@@ -556,18 +579,19 @@ Brownian baseline, and the Student-$t$ about half.}
     \textbf{Bin} & \textbf{Brownian} & \textbf{Stretched normal} &
     \textbf{Student-$t$} & \textbf{Stretched Student-$t$} & \textbf{RNN} \\
     \midrule
-    24 & 0.1360 & 0.1306 & 0.1306 & 0.1303 & 0.1276 \\
-    25 & 0.1233 & 0.1206 & 0.1194 & 0.1194 & 0.1173 \\
-    26 & 0.1148 & 0.1128 & 0.1112 & 0.1112 & 0.1086 \\
-    27 & 0.1074 & 0.1062 & 0.1042 & 0.1042 & 0.1008 \\
-    28 & 0.0956 & 0.0960 & 0.0928 & 0.0928 & 0.0894 \\
-    29 & 0.0824 & 0.0824 & 0.0796 & 0.0795 & 0.0770 \\
+    24 & 0.1360 & 0.1306 & 0.1306 & \underline{0.1303} & \textbf{0.1276} \\
+    25 & 0.1233 & 0.1206 & \underline{0.1194} & \underline{0.1194} & \textbf{0.1173} \\
+    26 & 0.1148 & 0.1128 & \underline{0.1112} & \underline{0.1112} & \textbf{0.1086} \\
+    27 & 0.1074 & 0.1062 & \underline{0.1042} & \underline{0.1042} & \textbf{0.1008} \\
+    28 & 0.0956 & 0.0960 & \underline{0.0928} & \underline{0.0928} & \textbf{0.0894} \\
+    29 & 0.0824 & 0.0824 & 0.0796 & \underline{0.0795} & \textbf{0.0770} \\
     \midrule
-    Mean & 0.1099 & 0.1081 & 0.1063 & 0.1063 & 0.1034 \\
+    Mean & 0.1099 & 0.1081 & \underline{0.1063} & \underline{0.1063} & \textbf{0.1034} \\
     \bottomrule
   \end{tabular}
   \caption{\pending{Test Brier score of the Brownian baseline, its three
-      variants, and the RNN in bins 24 through 29.}}
+      variants, and the RNN in each bin. The best score in each row is in bold
+      and the second best is underlined.}}
   \label{tab:alternatives}
 \end{table}
 

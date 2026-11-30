@@ -185,7 +185,7 @@ def main():
     print("Training fits by forecast bin")
     print(f"{'Bin':>3}  {'Stretched normal c':>18}  {'Student-t ν':>11}  {'Stretched Student-t (ν, c)':>26}")
     for b, (c, nu, stretched_nu, stretched_c) in zip(bins, parameters):
-        print(f"{b:3d}  {c:18.4f}  {nu:11.4f}  {f'({stretched_nu:.4f}, {stretched_c:.4f})':>26}")
+        print(f"{b:3d}  {c:18.2f}  {nu:11.2f}  {f'({stretched_nu:.2f}, {stretched_c:.2f})':>26}")
 
     test_forecasts = (
         brownian["test"][:, :len(bins)].numpy(),
