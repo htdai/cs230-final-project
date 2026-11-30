@@ -1,7 +1,8 @@
 """Save ``figures/neuron_activations.pdf`` and print bin-29 neuron response statistics.
 
-Plot signed activations against cumulative return for all cycles and print
-the selected seed, readout, switching points, saturation, and correlations.
+Plot signed activations against cumulative return for all cycles. Print the
+readout, response statistics, and correlations before and after subtracting
+the return-bin median activation.
 """
 
 from pathlib import Path
@@ -88,7 +89,7 @@ def plot_responses(returns, signed_activations, weights, bin_returns, bin_activa
 
 @torch.no_grad()
 def main():
-    """Print readout and response statistics, then save the bin-29 figure."""
+    """Print response and return-adjusted statistics, then save the bin-29 figure."""
     torch.set_num_threads(1)
     results = load_results()
     config, *_ = select_configuration(results)
@@ -114,7 +115,10 @@ def main():
     predictors = np.stack((returns, np.sign(returns), brownian_z.clamp(-6, 6).numpy(), volatility))
     correlations = np.corrcoef(signed_activations.T, predictors)[:len(weights), len(weights):]
 
-    return_bins = np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS)
+    return_bins = [
+        indices for indices in np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS)
+        if indices.size
+    ]
     bin_returns = np.array([np.median(returns[indices]) for indices in return_bins])
     bin_activations = np.array([np.median(signed_activations[indices], axis=0) for indices in return_bins])
     saturation = (np.abs(signed_activations) > 0.999).mean(axis=0)
@@ -133,6 +137,28 @@ def main():
             f"{neuron:<6} {switch:>11} {share:11.1%}"
             f" {row[0]:+10.3f} {row[1]:+9.3f} {row[2]:+14.3f} {row[3]:+14.3f}"
         )
+
+    residuals = np.empty_like(signed_activations)
+    for indices, median in zip(return_bins, bin_activations):
+        residuals[indices] = signed_activations[indices] - median
+    return_r2 = 1 - residuals.var(axis=0) / signed_activations.var(axis=0)
+
+    # The first three input channels are log trade count, log notional, and imbalance.
+    forecast_inputs = X[:, FORECAST_BIN - 1, :3].numpy()
+    other_predictors = np.vstack((forecast_inputs.T, increments[:, -1].numpy(), volatility))
+    raw_correlations = np.corrcoef(signed_activations.T, other_predictors)[:len(weights), len(weights):]
+    residual_correlations = np.corrcoef(residuals.T, other_predictors)[:len(weights), len(weights):]
+
+    print("\nCumulative return R² and Pearson correlations (raw / residual)")
+    print(
+        f"{'Neuron':<6} {'R²':>6} {'Log trade count (std)':>21} {'Log notional (std)':>21}"
+        f" {'Trade imbalance':>21} {'10 s return (bp)':>21} {'Realized vol.':>21}"
+    )
+    for neuron, (r2, raw_row, residual_row) in enumerate(
+        zip(return_r2, raw_correlations, residual_correlations), start=1,
+    ):
+        pairs = (f"{raw:+.3f} / {residual:+.3f}" for raw, residual in zip(raw_row, residual_row))
+        print(f"{neuron:<6} {r2:6.3f}" + "".join(f" {pair:>21}" for pair in pairs))
 
     output_dir = Path(__file__).resolve().parent / "figures"
     output_dir.mkdir(mode=0o700, exist_ok=True)
