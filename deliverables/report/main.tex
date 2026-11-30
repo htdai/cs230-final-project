@@ -302,7 +302,7 @@ top recurrent layer $t$ seconds into cycle $k$. I define the signed activation
 $a^{\left(k\right)}_{t,j}=\operatorname{sign}\left(w_j\right)h^{\left(k\right)}_{t,j}$,
 so that a positive value always pushes the forecast toward Up. I examine
 $t=290$, the end of bin 29 and the last forecast before the cycle ends,
-pooling all 16,121 cycles.
+pooling all 16,121 training, validation, and test cycles.
 
 \paragraph{What each neuron encodes.}
 Figure~\ref{fig:neurons} plots $a^{\left(k\right)}_{290,j}$ against the
