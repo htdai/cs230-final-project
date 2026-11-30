@@ -308,7 +308,7 @@ so that a positive value always pushes the forecast toward Up. I examine
 $t=290$, the end of bin 29 and the last forecast before the cycle ends,
 pooling all 16,121 training, validation, and test cycles.
 
-\pending{\paragraph{What each neuron encodes.}
+\paragraph{What each neuron encodes.}
 Figure~\ref{fig:neurons} plots $a^{\left(k\right)}_{290,j}$ against the
 cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$.
 For every neuron, the points lie close to a single curve: cycles with the same
@@ -340,7 +340,7 @@ forecast can approach 0 or 1.
   \label{fig:neurons}
 \end{figure}
 
-\paragraph{Ablation.}
+\pending{\paragraph{Ablation.}
 Table~\ref{tab:ablation} removes neurons in two ways. Freezing replaces their
 activations with their training means at each bin and leaves the trained
 readout unchanged, measuring what the model relies on. Re-fitting instead fits
