@@ -1,7 +1,7 @@
-"""Save ``figures/neuron_activations_bin29.pdf`` and print the seed and readout.
+"""Save ``figures/neuron_activations.pdf`` and print bin-29 neuron response statistics.
 
-Rank cycles by signed activation at bin 29 for each neuron of the selected
-RNN and compare feature medians and interquartile ranges through that bin.
+Plot signed activations against cumulative return for all cycles and print
+the selected seed, readout, switching points, saturation, and correlations.
 """
 
 from pathlib import Path
@@ -10,80 +10,85 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
+from models.brownian import BrownianBaseline
 from research.common import PLOT_STYLE, load_results, select_configuration, select_seed
 
 # Later bins reduce tanh saturation. Bin 30 is the full-cycle sanity check.
 FORECAST_BIN = 29
-COLUMN_TITLES = (
-    "Log trade count (std.)", "Log notional (std.)",
-    "Trade imbalance", "Cumulative return (bp)",
-)
-SERIES = (
-    ("Top 10% (toward Up)", "#009E73"),
-    ("Bottom 10% (toward Down)", "#D55E00"),
-)
+RETURN_BINS = 40
 
 
-def plot_activations(features, signed_activations, weights, path):
-    """Save median and interquartile feature histories by activation decile.
+def switching_point(bin_returns, bin_activations):
+    """Find the interpolated zero crossing closest to zero return.
 
     Parameters
     ----------
-    features : numpy.ndarray
-        Input features of shape ``(cycles, FORECAST_BIN, 4)`` through the
-        forecast bin, with cumulative returns in basis points.
+    bin_returns : numpy.ndarray
+        Median cumulative return in basis points in each return bin, sorted
+        in ascending order.
+    bin_activations : numpy.ndarray
+        Median signed activation of one neuron in the same bins.
+
+    Returns
+    -------
+    float or None
+        Crossing in basis points, or None if the curve never reaches zero.
+    """
+    left, right = bin_activations[:-1], bin_activations[1:]
+    changes = left * right < 0
+    fraction = -left[changes] / (right[changes] - left[changes])
+    crossings = np.concatenate((
+        bin_returns[bin_activations == 0],
+        bin_returns[:-1][changes] + fraction * np.diff(bin_returns)[changes],
+    ))
+    if crossings.size:
+        return float(crossings[np.abs(crossings).argmin()])
+    return None
+
+
+def plot_responses(returns, signed_activations, weights, bin_returns, bin_activations, path):
+    """Save signed activation scatterplots and binned median response curves.
+
+    Parameters
+    ----------
+    returns : numpy.ndarray
+        Cumulative return at the forecast bin in basis points for each cycle.
     signed_activations : numpy.ndarray
-        Activations at ``FORECAST_BIN`` of shape ``(cycles, neurons)``, signed
-        so positive values contribute to a higher Up logit.
+        Array of shape ``(cycles, neurons)`` oriented so positive values
+        contribute to a higher Up logit.
     weights : numpy.ndarray
-        Readout weight for each neuron.
+        Readout weight for each neuron, in model order.
+    bin_returns : numpy.ndarray
+        Median cumulative return in basis points in each equal-count bin.
+    bin_activations : numpy.ndarray
+        Median signed activation in each bin, of shape ``(bins, neurons)``.
     path : pathlib.Path
         Output PDF path.
     """
-    reference = np.median(features, axis=0)
-    bins = np.arange(1, FORECAST_BIN + 1)
-
     fig, axes = plt.subplots(
-        len(weights), len(COLUMN_TITLES), figsize=(6.5, 5.6), sharex=True,
-        sharey="col", squeeze=False, layout="constrained",
+        1, len(weights), figsize=(6.5, 1.9), sharex=True, sharey=True, layout="constrained",
     )
-    for row, weight in enumerate(weights):
-        activation = signed_activations[:, row]
-        low, high = np.quantile(activation, [0.1, 0.9])
-        # Include cycles tied at either decile cutoff.
-        summaries = [
-            np.quantile(features[mask], [0.25, 0.5, 0.75], axis=0)
-            for mask in (activation >= high, activation <= low)
-        ]
-        for col, ax in enumerate(axes[row]):
-            if col >= 2:
-                ax.axhline(0, color="#bbbbbb", linewidth=0.5)
-            for quartiles, (label, color) in zip(summaries, SERIES):
-                lower, median, upper = quartiles[:, :, col]
-                ax.fill_between(bins, lower, upper, color=color, alpha=0.25, linewidth=0)
-                ax.plot(bins, median, color=color, linewidth=1.25, label=label)
-            ax.plot(
-                bins, reference[:, col], "--", color="#777777", linewidth=0.75,
-                label="All cycles (median)",
-            )
-            ax.grid(axis="y", color="#dddddd", linewidth=0.5)
-            if row == 0:
-                ax.set_title(COLUMN_TITLES[col])
-        axes[row, 0].set_ylabel(f"Neuron {row + 1}\nw = {weight:+.2f}")
-    axes[-1, 0].set(xlim=(1, FORECAST_BIN), xticks=[1, 6, 12, 18, 24, FORECAST_BIN])
-    for ax in axes[-1]:
-        ax.set_xlabel("Bin")
-
-    fig.suptitle(f"Activation ranked at bin {FORECAST_BIN} ({len(features):,} cycles)", fontsize=8)
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside lower center", ncols=3, frameon=False)
-    fig.savefig(path)
+    for neuron, (ax, weight) in enumerate(zip(axes, weights)):
+        ax.scatter(
+            returns, signed_activations[:, neuron], color="#0072B2", s=2,
+            alpha=0.09, linewidths=0, rasterized=True,
+        )
+        ax.grid(axis="y", color="#dddddd", linewidth=0.5)
+        ax.axvline(0, color="#bbbbbb", linewidth=0.5)
+        ax.axhline(0, color="#bbbbbb", linewidth=0.5)
+        ax.plot(bin_returns, bin_activations[:, neuron], color="#D55E00", linewidth=1.25)
+        ax.set(title=f"Neuron {neuron + 1} (w = {weight:+.2f})", xlabel="Cumulative return (bp)")
+    axes[0].set(
+        ylabel="Signed activation", xlim=(-50, 50), xticks=[-40, -20, 0, 20, 40],
+        ylim=(-1.05, 1.05), yticks=[-1, -0.5, 0, 0.5, 1],
+    )
+    fig.savefig(path, dpi=300)
     plt.close(fig)
 
 
 @torch.no_grad()
 def main():
-    """Print the selected seed and readout, then save the bin-29 figure."""
+    """Print readout and response statistics, then save the bin-29 figure."""
     torch.set_num_threads(1)
     results = load_results()
     config, *_ = select_configuration(results)
@@ -96,19 +101,45 @@ def main():
 
     X = torch.cat([results["batches"][split]["X"] for split in ("train", "val", "test")])
     hidden, _ = model.recurrent(X)
-    # Orient each activation by its readout sign before ranking cycles.
     signed_activations = (weights.sign() * hidden[:, FORECAST_BIN - 1]).numpy()
-    features = X[:, :FORECAST_BIN, :4].numpy().copy()
-    # Undo preprocessing's return scale and convert returns to basis points.
-    features[..., 3] *= results["scaling"]["return_rms"] * 1e4
-    del results
+    return_history = X[:, :FORECAST_BIN, 3] * (results["scaling"]["return_rms"] * 1e4)
+    returns = return_history[:, -1].numpy()
+    # Include the move from opening to bin 1, as in the Brownian baseline.
+    increments = torch.diff(return_history, dim=1, prepend=torch.zeros_like(return_history[:, :1]))
+    volatility = increments.std(dim=1, correction=1).numpy()
+    brownian = BrownianBaseline()(X)[:, FORECAST_BIN - 1]
+    # Forecasts of exactly 0 or 1 would give infinite z-scores.
+    brownian_z = torch.special.ndtri(brownian.clamp(1e-6, 1 - 1e-6))
+    # Clip Brownian z to ±6 for the Pearson correlations.
+    predictors = np.stack((returns, np.sign(returns), brownian_z.clamp(-6, 6).numpy(), volatility))
+    correlations = np.corrcoef(signed_activations.T, predictors)[:len(weights), len(weights):]
+
+    return_bins = np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS)
+    bin_returns = np.array([np.median(returns[indices]) for indices in return_bins])
+    bin_activations = np.array([np.median(signed_activations[indices], axis=0) for indices in return_bins])
+    saturation = (np.abs(signed_activations) > 0.999).mean(axis=0)
+
+    print(f"\nBin {FORECAST_BIN} neuron response ({len(returns):,} cycles)")
+    print(
+        f"{'Neuron':<6} {'Switch (bp)':>11} {'|a| > 0.999':>11}"
+        f" {'r(Return)':>10} {'r(Sign)':>9} {'r(Brownian z)':>14} {'r(Volatility)':>14}"
+    )
+    for neuron, (activation, share, row) in enumerate(
+        zip(bin_activations.T, saturation, correlations), start=1,
+    ):
+        crossing = switching_point(bin_returns, activation)
+        switch = f"{crossing:+.2f}" if crossing is not None else "n/a"
+        print(
+            f"{neuron:<6} {switch:>11} {share:11.1%}"
+            f" {row[0]:+10.3f} {row[1]:+9.3f} {row[2]:+14.3f} {row[3]:+14.3f}"
+        )
 
     output_dir = Path(__file__).resolve().parent / "figures"
     output_dir.mkdir(mode=0o700, exist_ok=True)
     with plt.rc_context(PLOT_STYLE):
-        plot_activations(
-            features, signed_activations, weights.numpy(),
-            output_dir / f"neuron_activations_bin{FORECAST_BIN}.pdf",
+        plot_responses(
+            returns, signed_activations, weights.numpy(), bin_returns, bin_activations,
+            output_dir / "neuron_activations.pdf",
         )
 
 

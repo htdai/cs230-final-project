@@ -1,7 +1,8 @@
-"""Print test scores after freezing neurons of the selected RNN.
+"""Print test scores for frozen neurons and re-fitted readouts of the selected RNN.
 
 Print the selected seed, readout weights, per-bin training mean activations,
-and bin-averaged scores and relative Brier changes for each ablation.
+and bin-averaged test scores and relative Brier changes for each ablation.
+Re-fit each readout on the training activations of the neurons kept.
 """
 
 import polars as pl
@@ -19,7 +20,61 @@ ABLATIONS = (
     ("Freeze neuron 4", (4,)),
     ("Freeze neurons 2 and 3", (2, 3)),
     ("Freeze neurons 1 and 4", (1, 4)),
+    ("Neuron 1 only", (2, 3, 4)),
+    ("Neuron 4 only", (1, 2, 3)),
 )
+
+
+@torch.enable_grad()
+def fit_readout(activations, outcomes):
+    """Fit a logistic readout by minimizing mean training BCE.
+
+    Parameters
+    ----------
+    activations : torch.Tensor
+        Training activations of shape ``(cycles, 7, kept_neurons)`` for bins
+        24 through 30.
+    outcomes : torch.Tensor
+        Binary outcomes of shape ``(cycles,)``, shared across each cycle's bins.
+
+    Returns
+    -------
+    weights : torch.Tensor
+        Float64 readout weight for each kept neuron.
+    bias : torch.Tensor
+        Scalar float64 readout bias.
+    """
+    activations = activations.double()
+    targets = outcomes.double()[:, None].expand(activations.shape[:2])
+    coefficients = activations.new_zeros(activations.shape[-1] + 1, requires_grad=True)
+    # This convex problem has at most five parameters and about 68k observations,
+    # so optimize to convergence without early stopping.
+    optimizer = torch.optim.LBFGS(
+        [coefficients], max_iter=200, tolerance_grad=1e-9, tolerance_change=1e-14,
+        line_search_fn="strong_wolfe",
+    )
+
+    def closure():
+        """Recompute mean training BCE and its gradient.
+
+        Returns
+        -------
+        torch.Tensor
+            Mean BCE over all training cycles and forecast bins.
+        """
+        optimizer.zero_grad()
+        logits = activations @ coefficients[:-1] + coefficients[-1]
+        loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, targets)
+        loss.backward()
+        return loss
+
+    optimizer.step(closure)
+    closure()
+    gradient_norm = coefficients.grad.norm().item()
+    if not gradient_norm <= 1e-7:
+        raise RuntimeError(f"Readout fit did not converge (gradient norm {gradient_norm:.2e})")
+    fitted = coefficients.detach()
+    return fitted[:-1], fitted[-1]
 
 
 def print_scores(scores):
@@ -28,21 +83,29 @@ def print_scores(scores):
     Parameters
     ----------
     scores : list of tuple
-        Row label, Brier, ROC-AUC, and accuracy for each model or ablation.
-        The full model comes first and Brownian comes last.
+        Row label and two triples of Brier, ROC-AUC, and accuracy, for the
+        frozen and re-fitted variants in that order. The full model comes
+        first and Brownian comes last, with the same scores in both variants.
     """
-    full_brier = scores[0][1]
-    brownian_brier = scores[-1][1]
+    full_brier = scores[0][1][0]
+    brownian_brier = scores[-1][1][0]
     print(
-        f"{'Test model':<23} {'Brier':>7} {'ROC-AUC':>7} {'Accuracy':>8}"
-        f" {'Brier change vs full':>20} {'Brier reduction vs Brownian':>27}"
+        f"{'':23} {'Test Brier':^17} {'Test ROC-AUC':^17} {'Test accuracy':^17}"
+        f" {'Frozen Brier':>14} {'Brier reduction vs Brownian':^28}"
     )
-    for label, brier, auc, accuracy in scores:
+    variants = f"{'Frozen':>7} {'Re-fitted':>9}"
+    print(
+        f"{'Test model':<23} {variants} {variants} {variants}"
+        f" {'change vs full':>14} {'Frozen':>14} {'Re-fitted':>13}"
+    )
+    for label, (brier, auc, accuracy), (refit_brier, refit_auc, refit_accuracy) in scores:
         change = brier / full_brier - 1
         reduction = 1 - brier / brownian_brier
+        refit_reduction = 1 - refit_brier / brownian_brier
         print(
-            f"{label:<23} {brier:7.4f} {auc:7.3f} {accuracy:8.1%}"
-            f" {change:+20.2%} {reduction:+27.2%}"
+            f"{label:<23} {brier:7.4f} {refit_brier:9.4f} {auc:7.3f} {refit_auc:9.3f}"
+            f" {accuracy:7.1%} {refit_accuracy:9.1%} {change:+14.2%}"
+            f" {reduction:+14.2%} {refit_reduction:+13.2%}"
         )
 
 
@@ -57,11 +120,12 @@ def main():
     model = results["models"][model_key].eval()
     weights, bias = model.output.weight[0], model.output.bias[0]
 
-    train_hidden, _ = model.recurrent(results["batches"]["train"]["X"])
+    train_batch = results["batches"]["train"]
+    train_hidden, _ = model.recurrent(train_batch["X"])
+    train_hidden = train_hidden[:, FORECAST_BINS]
     # Zero is not neutral near ±1, and the median can itself be ±1.
     # Training means roughly preserve mean logits and leave test data out.
-    training_means = train_hidden[:, FORECAST_BINS].mean(dim=0)
-    del train_hidden
+    training_means = train_hidden.mean(dim=0)
 
     print(f"Selected seed = {seed}")
     print("Readout weights (neuron order) = " + ", ".join(f"{weight:+.6f}" for weight in weights))
@@ -89,13 +153,21 @@ def main():
                 probabilities, results["forecasts"][model_key]["test"], rtol=0, atol=5e-5,
             )
         metrics = evaluate_forecasts(probabilities, batch["y"], fraction_remaining)
-        scores.append((label, *metrics.select(*METRICS).mean().row(0)))
+        kept = [index for index in range(len(weights)) if index + 1 not in frozen]
+        refit_weights, refit_bias = fit_readout(train_hidden[..., kept], train_batch["y"])
+        refit_probabilities = (hidden[..., kept].double() @ refit_weights + refit_bias).sigmoid()
+        refit_metrics = evaluate_forecasts(refit_probabilities, batch["y"], fraction_remaining)
+        scores.append((
+            label, metrics.select(*METRICS).mean().row(0),
+            refit_metrics.select(*METRICS).mean().row(0),
+        ))
 
     brownian = results["metrics"].filter(
         pl.col("model") == "brownian", pl.col("split") == "test",
         pl.col("bin_index").is_in(bins),
     )
-    scores.append(("Brownian baseline", *brownian.select(*METRICS).mean().row(0)))
+    brownian_scores = brownian.select(*METRICS).mean().row(0)
+    scores.append(("Brownian baseline", brownian_scores, brownian_scores))
     print()
     print_scores(scores)
 

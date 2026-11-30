@@ -287,7 +287,74 @@ probabilities rather than different directional calls.
 
 \subsection{Interpretability}
 \label{sec:interpretability}
-\placeholder{What the selected model has learned.}
+
+\pending{\paragraph{Setup.}
+I interpret the selected RNN trained with the seed whose validation loss is
+the median of the 10 seeds. Its forecast is
+$\widehat{p}=\sigma\left(\sum_{j=1}^{4}w_jh_j+b\right)$, where
+$h_j\in\left[-1,1\right]$ is the $j$th neuron of the top recurrent layer. I
+multiply each activation by the sign of its weight $w_j$, so that a positive
+signed activation always pushes the forecast toward Up. I examine bin 29, the
+last forecast before the cycle ends, pooling all 16,121 cycles.
+
+\paragraph{What each neuron encodes.}
+Figure~\ref{fig:neurons} plots each neuron's signed activation against the
+cumulative return. All four neurons are smooth steps in the return, but they
+switch at different points. Neurons 1 and 4 switch near zero, at $+1.4$ and
+$-0.6$ basis points: neuron 1 is a sharp step that mainly records whether the
+price is above its opening value, while neuron 4 rises gradually with the size
+of the move. Both correlate closely with the Brownian score, the argument of
+$\Phi$ in the baseline forecast (0.95 and 0.97), so together they re-learn the
+baseline's signal. Neurons 2 and 3 switch only after a fall of 8.7 basis points
+or a rise of 11.0 basis points, and they are the only neurons that respond to
+realized volatility, with correlations of $-0.25$ and $+0.30$.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/neuron_activations.pdf}
+  \caption{Signed activation of each neuron at bin 29 against the cumulative
+    return, for all cycles; lines show medians within 40 return bins.}
+  \label{fig:neurons}
+\end{figure}
+
+\paragraph{Ablation.}
+Table~\ref{tab:ablation} removes neurons in two ways. Freezing replaces their
+activations with their training means at each bin and leaves the trained
+readout unchanged, measuring what the model relies on. Re-fitting instead fits
+a new logistic readout to the remaining neurons on training cycles, measuring
+what information they carry. Neurons 1 and 4 carry the forecast: removing both
+makes it far worse than the baseline under either method, whereas re-fitting
+with these two alone nearly recovers the full model. Neither suffices alone,
+since the readout combines the sharp and the gradual step. Neurons 2 and 3 add
+little information, as re-fitting without them costs only 0.0005, but the
+trained readout relies on them: freezing both halves the gain over the
+baseline. Freezing neuron 2 alone hurts more than freezing both, as their
+opposite responses to volatility partly offset each other. ROC-AUC stays
+between 0.940 and 0.942 in every case, so the ablations change how probabilities
+are scaled rather than how cycles are ranked.
+
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    \textbf{Neurons removed} & \textbf{Frozen} & \textbf{Re-fitted} \\
+    \midrule
+    None (full model) & 0.0920 & 0.0921 \\
+    1 & 0.1194 & 0.0976 \\
+    2 & 0.0993 & 0.0927 \\
+    3 & 0.0951 & 0.0928 \\
+    4 & 0.1015 & 0.0946 \\
+    2 and 3 & 0.0952 & 0.0926 \\
+    1 and 4 & 0.1650 & 0.1398 \\
+    All but 1 & 0.1154 & 0.1012 \\
+    All but 4 & 0.1387 & 0.1109 \\
+    \midrule
+    Brownian baseline & \multicolumn{2}{c}{0.0987} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Test Brier score of the interpreted RNN after removing neurons.}
+  \label{tab:ablation}
+\end{table}}
 
 \section{Conclusion and Future Work}
 \placeholder{Summarize the report, identify the highest-performing models and
