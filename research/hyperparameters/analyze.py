@@ -1,7 +1,8 @@
 """Plot training and validation scores across the recurrent-model grid.
 
 Each point shows the configuration with the lowest mean validation binary
-cross-entropy at that hyperparameter value. Error bars show variation across seeds.
+cross-entropy at that hyperparameter value. Error bars span the minimum and
+maximum across seeds.
 """
 
 from pathlib import Path
@@ -73,11 +74,13 @@ def profile_grid(metrics):
     dict of str to polars.DataFrame
         One table per hyperparameter, with training and validation scores
         for each architecture and value, sorted by hyperparameter value.
-        Each metric has a seed mean and a sample SD with suffix ``_sd``.
+        Each metric has a seed mean and extrema with suffixes ``_min`` and
+        ``_max``. Error bars span the minimum and maximum across seeds.
     """
     scores = metrics.group_by(*CONFIG_COLUMNS, "split").agg(
         pl.col(*METRIC_TITLES).mean(),
-        pl.col(*METRIC_TITLES).std().name.suffix("_sd"),
+        pl.col(*METRIC_TITLES).min().name.suffix("_min"),
+        pl.col(*METRIC_TITLES).max().name.suffix("_max"),
     )
     validation = scores.filter(pl.col("split") == "val").sort("bce", *CONFIG_COLUMNS)
     return {
@@ -93,6 +96,8 @@ def profile_grid(metrics):
 
 def plot_profiles(profiles, metric, path):
     """Save a grid of training and validation profiles for one metric.
+
+    Error bars span the minimum and maximum across seeds.
 
     Parameters
     ----------
@@ -115,8 +120,10 @@ def plot_profiles(profiles, metric, path):
         positions = range(len(values))
         for axis, (split, label, color) in zip((ax, twin), SERIES):
             scores = panel.filter(pl.col("split") == split)
+            mean = scores[metric]
+            yerr = [mean - scores[f"{metric}_min"], scores[f"{metric}_max"] - mean]
             axis.errorbar(
-                positions, scores[metric], yerr=scores[f"{metric}_sd"],
+                positions, mean, yerr=yerr,
                 fmt="o-", color=color, linewidth=1.5, markersize=4,
                 markerfacecolor="white", capsize=2, label=label,
             )
