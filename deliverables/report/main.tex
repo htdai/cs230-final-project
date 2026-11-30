@@ -97,7 +97,7 @@ forecast best out of sample \cite{gu2020empirical}. Chen et al.\ use LSTMs to
 summarize long macroeconomic histories into a few state variables within a
 deep asset-pricing model \cite{chen2024deep}. Both study monthly cross-sections
 of stocks, whereas I forecast a single asset within five minutes. Closer in
-horizon, Sirignano and Cont train LSTM-based models on high-frequency
+horizon, Sirignano and Cont train LSTM-based models on tick-level
 order-book data and find that one model pooled across stocks predicts the
 direction of the next price move better than stock-specific models
 \cite{sirignano2019universal}. I use coarser trade-based features, but my
@@ -114,7 +114,8 @@ Prediction-market prices are commonly read as probabilities and are often
 accurate forecasts \cite{wolfers2004prediction}, which makes the probability
 of the outcome, scored by the Brier score, the natural target. Bitcoin trades
 across fragmented venues, and a component of signed order flow common to them
-explains much of its returns \cite{makarov2020trading}, which supports trade
+explains much of its returns at horizons from five minutes to a day
+\cite{makarov2020trading}, which supports trade
 imbalance as an input.}
 
 \section{Dataset}
