@@ -15,6 +15,7 @@
 \usepackage{microtype}
 \usepackage{xcolor}
 \usepackage{graphicx}
+\usepackage{float}  % [H] keeps appendix floats under their headings
 % Grey text marks template guidance for sections not yet written.
 \newcommand{\placeholder}[1]{\textcolor{gray}{#1}}
 % Red text marks changes awaiting review; unwrap once approved.
@@ -137,7 +138,7 @@ input data.
 
 \paragraph{Inputs and preprocessing.}
 I align Binance observations and Polymarket outcomes by cycle timestamps and
-aggregate trading activity into ten-second bins. \pending{Table~\ref{tab:inputs} in Appendix~\ref{sec:features}} describes
+aggregate trading activity into ten-second bins. Table~\ref{tab:inputs} in Appendix~\ref{sec:features} describes
 the five input features. Trading values are measured in USDT, a
 stablecoin pegged to the US dollar.
 
@@ -394,10 +395,10 @@ the report and take full responsibility for its content.
 }
 
 \appendix
-\section{\pending{Input features}}
+\section{Input features}
 \label{sec:features}
 
-\begin{table}[ht]
+\begin{table}[H]
   \centering
   \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}
       >{\raggedright\arraybackslash}X@{}}
@@ -461,7 +462,7 @@ hyperparameter. Figure~\ref{fig:hyperparameters} also shows that the RNN is
 less sensitive to the seed than the GRU and LSTM: its error bars are generally
 narrower.
 
-\begin{table}[ht]
+\begin{table}[H]
   \centering
   \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}
       >{\raggedright\arraybackslash}p{0.74\linewidth}@{}}
@@ -491,7 +492,7 @@ narrower.
   \label{tab:hyperparameters}
 \end{table}
 
-\begin{figure}[ht]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/hyperparameters_bce.pdf}
   \caption{Training (left axes) and validation (right axes) loss for the
@@ -509,7 +510,7 @@ set and 3--8\% in the validation set, and by 25\% and 23\% in bin 30. Its
 ROC-AUC gain on validation cycles is small before bin 30, and accuracy is again
 almost unchanged.
 
-\begin{figure}[ht]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/baseline_comparison_train_val.pdf}
   \caption{Per-bin results for the selected RNN (averaged over 10 seeds)
