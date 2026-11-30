@@ -293,7 +293,7 @@ probabilities rather than different directional calls.
 \subsection{Interpretability}
 \label{sec:interpretability}
 
-\pending{\paragraph{Setup.}
+\paragraph{Setup.}
 I interpret the selected RNN trained with the seed whose validation loss is
 the median of the 10 seeds. Writing the output head of
 Section~\ref{sec:methods} neuron by neuron, its forecast is
@@ -308,22 +308,19 @@ so that a positive value always pushes the forecast toward Up. I examine
 $t=290$, the end of bin 29 and the last forecast before the cycle ends,
 pooling all 16,121 training, validation, and test cycles.
 
-\paragraph{What each neuron encodes.}
+\pending{\paragraph{What each neuron encodes.}
 Figure~\ref{fig:neurons} plots $a^{\left(k\right)}_{290,j}$ against the
 cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$.
-The return alone suffices for this view. Taking each neuron's median activation
-within 40 equal-count bins of the return as the part the return explains, the
-return accounts for 97.5--99.5\% of every neuron's variance. Other inputs
-matter mainly through their link to the return: neurons 2 and 3 correlate with
-realized volatility ($-0.25$ and $+0.30$), but only because large moves come
-with high volatility, and the correlations fall to $-0.06$ and $-0.02$ once the
-return is accounted for. All four neurons are smooth steps in the return.
-Neurons 1 and 4 switch near zero, at $+1.4$ and $-0.6$ basis points: neuron 1
-is a sharp step that records whether the price is above its opening value,
-while neuron 4 rises gradually with the size of the move. Both correlate
-closely with the argument of $\Phi$ in the Brownian forecast (0.95 and 0.97),
-so together they re-learn the baseline's signal. Neurons 2 and 3 switch only
-after a fall of 8.7 or a rise of 11.0 basis points.
+For every neuron, the points lie close to a single curve: cycles with the same
+return have nearly the same activation, whatever their trading activity or
+volatility. The return accounts for at least 97\% of the variation in each
+neuron, so this one plot shows what the neurons encode. All four are smooth
+steps in the return. Neurons 1 and 4 switch near zero: neuron 1 sharply,
+recording whether the price is above its opening value, and neuron 4
+gradually, tracking the size of the move. They follow the Brownian forecast's
+signal closely, with correlations of 0.95 and 0.97 with the argument of
+$\Phi$. Neurons 2 and 3 switch only after a fall of about 9 basis points or a
+rise of about 11.
 
 \begin{figure}[ht]
   \centering
