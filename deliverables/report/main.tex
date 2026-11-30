@@ -33,8 +33,21 @@
 \maketitle
 
 \begin{abstract}
-\pending{One paragraph describing the motivation and a high-level
-  explanation of the methodology and results.}
+\pending{Polymarket's five-minute Bitcoin Up/Down markets pay \$1 if
+  Bitcoin's price ends a five-minute cycle at least as high as it started. I
+  study whether recurrent neural networks can forecast this outcome better
+  than a Brownian motion baseline during the final minute of each cycle, using
+  ten-second Binance price and trading data observed so far. After training
+  32,400 RNN, GRU, and LSTM models across a hyperparameter grid and 10 seeds, I
+  select a two-layer RNN with four hidden units that nearly matches the best
+  configuration with 85 times fewer parameters. On held-out cycles, it lowers
+  the Brier score by 6.6\% relative to the baseline and raises ROC-AUC from
+  0.929 to 0.942, while making the same Up or Down call for 98\% of forecasts.
+  Its four neurons are smooth steps in the cumulative return: two near zero
+  mark whether and how far the price has moved from its opening value, and two
+  flag large moves after which the outcome is nearly settled. The network thus
+  combines several thresholds in the return, a richer response than the single
+  standardized return that drives the Brownian forecast.}
 \end{abstract}
 
 \section{Introduction}
@@ -70,7 +83,11 @@ assumes independent Gaussian price changes with constant drift and volatility.
 Financial data need not satisfy these assumptions.
 \textbf{The goal is to learn predictive patterns from the observed price path
   and trading activity without prescribing a particular departure from Brownian
-  dynamics.} \pending{Highlight of the main results.}
+  dynamics.} \pending{An RNN with only four hidden units forecasts the outcome
+better than the baseline throughout the final minute, lowering the Brier score
+by 6.6\% on held-out cycles. Its neurons respond almost entirely to the
+cumulative return, but through four thresholds rather than the single
+standardized return behind the Brownian forecast.}
 
 \section{Related work}
 \pending{Group existing papers by approach, discuss their strengths and
@@ -350,8 +367,24 @@ whereas the RNN follows the observed share of Up outcomes
 (Appendix~\ref{sec:response}).}
 
 \section{Conclusion and Future Work}
-\placeholder{Summarize the report, identify the highest-performing models and
-  why, and describe future work.}
+\pending{Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
+than a Brownian motion baseline in every bin of the final minute. Plain RNNs
+reach lower validation loss than GRUs and LSTMs and vary less across seeds,
+perhaps because sequences of at most 30 ten-second bins leave little for
+gating to add. A four-neuron RNN keeps nearly all of the gain: on the test set,
+its Brier score is 6.6\% below the baseline's and its ROC-AUC is 0.942 against
+0.929. The gain comes from better probabilities rather than different
+directional calls. Interpreting this network shows how: its neurons respond
+almost only to the cumulative return, but through four steps, two near the
+opening price and two at large moves, so the forecast can depend on the return
+more flexibly than through a single standardized score.
+
+With more time, I would extend the data beyond two months to test whether these
+patterns persist across market conditions, and compare the forecasts with
+Polymarket's own contract prices to ask whether they would be profitable after
+trading costs. It would also be natural to compare the RNN with a Brownian
+baseline whose response to the standardized return is fitted to data, and to
+apply the same approach to other assets and horizons.}
 
 \section*{Contributions}
 I am the sole author and completed all parts of this project.
