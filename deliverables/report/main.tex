@@ -268,7 +268,8 @@ Figure~\ref{fig:comparison} reports both models by bin. Forecasts improve as
 cycle end approaches. On the test set, the selected RNN lowers the Brier score
 from 0.0987 to 0.0922, or 6.6\%, averaged over bins; each of the 10 seeds
 scores between 0.0920 and 0.0926. The reduction is 5--6\% in bins 24 through
-29 and 25\% in bin 30, where the baseline's forecasts are certain. ROC-AUC
+29 and 25\% in bin 30, where the baseline's forecasts are \pending{0 or 1 except
+for exact ties}. ROC-AUC
 rises from 0.929 to 0.942. Accuracy is almost unchanged, at 87.4\% against
 87.3\%: at the 0.5 threshold, the baseline reduces to predicting Up if
 $P_t^{\left(k\right)}\ge P_0^{\left(k\right)}$ and Down otherwise, and the
