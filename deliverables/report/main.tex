@@ -17,6 +17,8 @@
 \usepackage{graphicx}
 % Grey text marks template guidance for sections not yet written.
 \newcommand{\placeholder}[1]{\textcolor{gray}{#1}}
+% Red text marks changes awaiting review; unwrap once approved.
+\newcommand{\pending}[1]{{\color{red}#1}}
 \newcommand{\pagelimit}{5}
 % Match the proposal's course notice without modifying the supplied style file.
 \makeatletter
@@ -68,10 +70,10 @@ assumes independent Gaussian price changes with constant drift and volatility.
 Financial data need not satisfy these assumptions.
 \textbf{The goal is to learn predictive patterns from the observed price path
   and trading activity without prescribing a particular departure from Brownian
-  dynamics.} \placeholder{Highlight of the main results.}
+  dynamics.} \pending{Highlight of the main results.}
 
 \section{Related work}
-\placeholder{Group existing papers by approach, discuss their strengths and
+\pending{Group existing papers by approach, discuss their strengths and
   weaknesses, and explain how they relate to this project.}
 
 \section{Dataset}
