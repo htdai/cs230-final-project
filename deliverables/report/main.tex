@@ -506,19 +506,12 @@ almost unchanged.
 \section{\pending{Response curve}}
 \label{sec:response}
 
-\pending{Figure~\ref{fig:response} shows, at $t=290$, the mean forecasts of
-the RNN and the Brownian baseline and the observed share of Up outcomes within
-40 equal-count bins of the cumulative return $r^{\left(k\right)}_{290}$,
-pooling all 16,121 cycles. Averaged over the 40 bins, the RNN's mean forecast
-is 0.013 from the observed share, against 0.043 for the Brownian baseline.
-
-The RNN's advantage needs no inputs beyond those of the Brownian baseline. For
-each of bins 24 through 29, I fit a flexible logistic regression on training
-cycles using only the baseline's inputs: the cumulative return, realized
-volatility, and the argument of $\Phi$. Averaged over these bins, it reaches
-the RNN's test Brier score of 0.1034, against 0.1099 for the Brownian
-baseline, and adding the shape of the path or the trading features does not
-improve it.}
+\pending{Figure~\ref{fig:response} sorts all 16,121 cycles by their cumulative
+return $r^{\left(k\right)}_{290}$ and splits them into 40 equal-count bins. For
+each bin, it plots the mean forecasts of the RNN and the Brownian baseline at
+$t=290$ and the observed share of Up outcomes against the bin's mean
+cumulative return. Averaged over the 40 bins, the RNN's mean forecast
+is 0.013 from the observed share, against 0.043 for the Brownian baseline.}
 
 \begin{figure}[ht]
   \centering
