@@ -546,9 +546,10 @@ Table~\ref{tab:alternative-fits} reports the fitted parameters. The stretched
 normal widens the normal by a factor of 1.8 to 2.3, and the Student-$t$ has 1.6
 to 1.9 degrees of freedom. In the stretched Student-$t$, the scale stays between
 0.9 and 1.1, so it adds little to the Student-$t$.
-Table~\ref{tab:alternatives} reports test Brier scores: the stretched normal
-recovers about a quarter of the RNN's gain over the Brownian baseline, and the
-Student-$t$ about half.}
+Table~\ref{tab:alternatives} reports how much each model lowers the
+Brownian baseline's test Brier score: averaged over bins, the stretched normal
+recovers about a quarter of the RNN's reduction, and the Student-$t$ about
+half.}
 
 \begin{table}[H]
   \centering
@@ -576,22 +577,24 @@ Student-$t$ about half.}
   \centering
   \begin{tabular}{@{}cccccc@{}}
     \toprule
+    & & \multicolumn{4}{c}{\textbf{Reduction from the Brownian baseline
+        ($\times10^{-4}$)}} \\
+    \cmidrule(l){3-6}
     \textbf{Bin} & \textbf{Brownian} & \textbf{Stretched normal} &
     \textbf{Student-$t$} & \textbf{Stretched Student-$t$} & \textbf{RNN} \\
     \midrule
-    24 & 0.1360 & 0.1306 & 0.1306 & \underline{0.1303} & \textbf{0.1276} \\
-    25 & 0.1233 & 0.1206 & \underline{0.1194} & \underline{0.1194} & \textbf{0.1173} \\
-    26 & 0.1148 & 0.1128 & \underline{0.1112} & \underline{0.1112} & \textbf{0.1086} \\
-    27 & 0.1074 & 0.1062 & \underline{0.1042} & \underline{0.1042} & \textbf{0.1008} \\
-    28 & 0.0956 & 0.0960 & \underline{0.0928} & \underline{0.0928} & \textbf{0.0894} \\
-    29 & 0.0824 & 0.0824 & 0.0796 & \underline{0.0795} & \textbf{0.0770} \\
-    \midrule
-    Mean & 0.1099 & 0.1081 & \underline{0.1063} & \underline{0.1063} & \textbf{0.1034} \\
+    24 & 0.1360 & 54.14 & 54.62 & \underline{57.46} & \textbf{84.55} \\
+    25 & 0.1233 & 27.65 & 38.96 & \underline{39.23} & \textbf{60.20} \\
+    26 & 0.1148 & 20.09 & 35.44 & \underline{35.46} & \textbf{62.17} \\
+    27 & 0.1074 & 11.78 & \underline{32.10} & 31.74 & \textbf{66.64} \\
+    28 & 0.0956 & $-$3.68 & 27.68 & \underline{27.72} & \textbf{62.31} \\
+    29 & 0.0824 & 0.72 & 28.80 & \underline{29.10} & \textbf{54.56} \\
     \bottomrule
   \end{tabular}
-  \caption{\pending{Test Brier score of the Brownian baseline, its three
-      variants, and the RNN in each bin. The best score in each row is in bold
-      and the second best is underlined.}}
+  \caption{\pending{Test Brier score of the Brownian baseline and its reduction
+      by its three variants and the RNN in each bin. In each row, the largest
+      reduction is in bold and the second largest is underlined, ranked on
+      unrounded scores.}}
   \label{tab:alternatives}
 \end{table}
 

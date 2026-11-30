@@ -1,6 +1,6 @@
 """Save the four-panel bin-29 comparison to ``figures/response_curve.pdf``.
 
-Print training fit parameters and test Brier scores for forecast bins 24–29.
+Print training fits, test Brier scores and reductions for forecast bins 24–29.
 Plot observed Up shares and mean forecasts in 40 equal-count return bins
 across all cycles and print each forecast's mean absolute gap to the shares.
 """
@@ -107,6 +107,25 @@ def alternative_forecasts(z, parameters):
     return norm.cdf(z, scale=c), t.cdf(z, df=nu), t.cdf(z, df=stretched_nu, scale=stretched_c)
 
 
+def report_brier_reductions(labels, brier, names):
+    """Print Brier reductions and the best and second-best model in each row."""
+    widths = [max(len(name), 9) for name in names]
+    model_names = names[1:]
+    print("\nTest Brier reductions (Brownian − model)")
+    header = f"{'Bin':>4}" + "".join(f"  {name:>{width}}" for name, width in zip(names, widths))
+    print(f"{header}  {'Best':<19}  Second best")
+
+    for label, row in zip(labels, brier):
+        baseline = row[0]
+        reductions = baseline - row[1:]
+        # Rank unrounded reductions, so the marks never reflect rounding ties.
+        best, second = sorted(range(len(reductions)), key=lambda i: -reductions[i])[:2]
+        values = "".join(
+            f"  {value:{width}.6f}" for value, width in zip((baseline, *reductions), widths)
+        )
+        print(f"{label:>4}{values}  {model_names[best]:<19}  {model_names[second]}")
+
+
 def plot_response(returns, rnn, baselines, outcomes):
     """Save return-bin averages and print mean absolute gaps to observed Up shares.
 
@@ -159,7 +178,7 @@ def plot_response(returns, rnn, baselines, outcomes):
 
 
 def main():
-    """Print the fitted parameters and test scores, then save the response curves."""
+    """Fit the CDFs, report test Brier scores, and save the table and figure."""
     torch.set_num_threads(1)
     results = load_results()
     configuration, *_ = select_configuration(results)
@@ -196,12 +215,15 @@ def main():
         np.square(forecast - outcomes["test"][:, None]).mean(axis=0)
         for forecast in test_forecasts
     ])
+    labels = (*bins, "Mean")
+    brier = np.vstack((brier, brier.mean(axis=0)))
     names = (*BASELINE_NAMES, "RNN")
     widths = [max(len(name), 6) for name in names]
     print("\nTest Brier scores")
     print(f"{'Bin':>4}" + "".join(f"  {name:>{width}}" for name, width in zip(names, widths)))
-    for label, row in zip((*bins, "Mean"), np.vstack((brier, brier.mean(axis=0)))):
+    for label, row in zip(labels, brier):
         print(f"{label:>4}" + "".join(f"  {value:{width}.4f}" for value, width in zip(row, widths)))
+    report_brier_reductions(labels, brier, names)
 
     column = FORECAST_BIN - 1 - FORECAST_BINS.start
     pooled_returns = torch.cat([
