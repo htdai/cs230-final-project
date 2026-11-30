@@ -314,8 +314,10 @@ price is above its opening value, while neuron 4 rises gradually with the size
 of the move. Both correlate closely with the argument of $\Phi$ in the
 Brownian forecast $\widehat{p}^{\left(k\right)}_{290}$ (0.95 and 0.97), so together they re-learn the
 baseline's signal. Neurons 2 and 3 switch only after a fall of 8.7 basis points
-or a rise of 11.0 basis points, and they are the only neurons that respond to
-realized volatility, with correlations of $-0.25$ and $+0.30$.
+or a rise of 11.0 basis points. The cumulative return alone explains at least
+97\% of the variance of every neuron; the small remainder mainly reflects the
+trade imbalance and price change in the latest bin, which shift neurons 1, 3,
+and 4 slightly toward Up after buying or a rise.
 
 \begin{figure}[ht]
   \centering
@@ -338,7 +340,7 @@ since the readout combines the sharp and the gradual step. Neurons 2 and 3 add
 little information, as re-fitting without them costs only 0.0005, but the
 trained readout relies on them: freezing both halves the gain over the
 baseline. Freezing neuron 2 alone hurts more than freezing both, as their
-opposite responses to volatility partly offset each other. ROC-AUC stays
+steps on opposite sides of zero partly offset each other. ROC-AUC stays
 between 0.940 and 0.942 in every case, so the ablations change how probabilities
 are scaled rather than how cycles are ranked.
 
