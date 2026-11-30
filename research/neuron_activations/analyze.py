@@ -1,7 +1,7 @@
-"""Plot input histories for the strongest activations of each RNN neuron.
+"""Save ``figures/neuron_activations_bin29.pdf`` and print the seed and readout.
 
-Rank cycles by signed activation at each forecast bin and compare feature
-medians and interquartile ranges through that bin.
+Rank cycles by signed activation at bin 29 for each neuron of the selected
+RNN and compare feature medians and interquartile ranges through that bin.
 """
 
 from pathlib import Path
@@ -11,10 +11,10 @@ import numpy as np
 import polars as pl
 import torch
 
-import pipeline
+from research.common import CONFIG_COLUMNS, PLOT_STYLE, load_results, select_configuration
 
-# Smallest recurrent configuration within 0.001 of the best mean validation BCE.
-CONFIG = ("rnn", 4, 2, 0.0, 0.0, 0.1, 100)
+# Later bins reduce tanh saturation. Bin 30 is the full-cycle sanity check.
+FORECAST_BIN = 29
 COLUMN_TITLES = (
     "Log trade count (std.)", "Log notional (std.)",
     "Trade imbalance", "Cumulative return (bp)",
@@ -25,13 +25,15 @@ SERIES = (
 )
 
 
-def select_seed(training):
+def select_seed(training, config):
     """Select the seed closest to the median validation BCE.
 
     Parameters
     ----------
     training : polars.DataFrame
         Validation BCE for each recurrent configuration and seed.
+    config : tuple
+        Selected configuration in ``CONFIG_COLUMNS`` order.
 
     Returns
     -------
@@ -39,9 +41,9 @@ def select_seed(training):
         Selected seed, breaking ties by the lower seed.
     """
     candidates = training.filter(
-        *(pl.col(column) == value for column, value in zip(pipeline.MODEL_COLUMNS[:-1], CONFIG))
+        *(pl.col(column) == value for column, value in zip(CONFIG_COLUMNS, config))
     )
-    # The middle losses are equally close to the median.
+    # Bracket the median by the middle losses so ties stay exact.
     loss = pl.col("val_bce")
     return candidates.filter(
         loss.is_between(
@@ -51,37 +53,35 @@ def select_seed(training):
     )["seed"].min()
 
 
-def plot_activations(features, activations, weights, bin_number, path):
-    """Save the feature histories grouped by neuron activation at one bin.
+def plot_activations(features, signed_activations, weights, path):
+    """Save median and interquartile feature histories by activation decile.
 
     Parameters
     ----------
     features : numpy.ndarray
-        Plotted features of shape (cycles, bins, 4), with returns in basis points.
-    activations : numpy.ndarray
-        Signed activations of shape (cycles, bins, neurons).
+        Input features of shape ``(cycles, FORECAST_BIN, 4)`` through the
+        forecast bin, with cumulative returns in basis points.
+    signed_activations : numpy.ndarray
+        Activations at ``FORECAST_BIN`` of shape ``(cycles, neurons)``, signed
+        so positive values contribute to a higher Up logit.
     weights : numpy.ndarray
         Readout weight for each neuron.
-    bin_number : int
-        One-based bin used to rank activations and end each history.
     path : pathlib.Path
         Output PDF path.
     """
-    observed = features[:, :bin_number]
-    reference = np.median(observed, axis=0)
-    bins = np.arange(1, bin_number + 1)
-    ticks = [1, 6, 12, 18, 24]
-    if bin_number > 24:
-        ticks.append(bin_number)
+    reference = np.median(features, axis=0)
+    bins = np.arange(1, FORECAST_BIN + 1)
 
     fig, axes = plt.subplots(
-        4, 4, figsize=(6.5, 5.6), sharex=True, sharey="col", layout="constrained",
+        len(weights), len(COLUMN_TITLES), figsize=(6.5, 5.6), sharex=True,
+        sharey="col", squeeze=False, layout="constrained",
     )
     for row, weight in enumerate(weights):
-        activation = activations[:, bin_number - 1, row]
+        activation = signed_activations[:, row]
         low, high = np.quantile(activation, [0.1, 0.9])
+        # Include cycles tied at either decile cutoff.
         summaries = [
-            np.quantile(observed[mask], [0.25, 0.5, 0.75], axis=0)
+            np.quantile(features[mask], [0.25, 0.5, 0.75], axis=0)
             for mask in (activation >= high, activation <= low)
         ]
         for col, ax in enumerate(axes[row]):
@@ -99,16 +99,11 @@ def plot_activations(features, activations, weights, bin_number, path):
             if row == 0:
                 ax.set_title(COLUMN_TITLES[col])
         axes[row, 0].set_ylabel(f"Neuron {row + 1}\nw = {weight:+.2f}")
-    axes[-1, 0].set(xlim=(1, bin_number), xticks=ticks)
+    axes[-1, 0].set(xlim=(1, FORECAST_BIN), xticks=[1, 6, 12, 18, 24, FORECAST_BIN])
     for ax in axes[-1]:
         ax.set_xlabel("Bin")
-        if 24 < bin_number < 27:
-            # Align the two closest tick labels away from each other.
-            penultimate, last = ax.get_xticklabels()[-2:]
-            penultimate.set_ha("right")
-            last.set_ha("left")
 
-    fig.suptitle(f"Activation ranked at bin {bin_number} ({len(features):,} cycles)", fontsize=8)
+    fig.suptitle(f"Activation ranked at bin {FORECAST_BIN} ({len(features):,} cycles)", fontsize=8)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="outside lower center", ncols=3, frameon=False)
     fig.savefig(path)
@@ -117,40 +112,33 @@ def plot_activations(features, activations, weights, bin_number, path):
 
 @torch.no_grad()
 def main():
-    """Load the selected RNN and write one activation figure per forecast bin."""
+    """Print the selected seed and readout, then save the bin-29 figure."""
     torch.set_num_threads(1)
-    path = pipeline.RESEARCH_DIR / "results.pt"
-    results = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
-    seed = select_seed(results["training"])
-    print(f"Selected seed: {seed}", flush=True)
-    model = results["models"][(*CONFIG, seed)].eval()
+    results = load_results()
+    config, *_ = select_configuration(results)
+    seed = select_seed(results["training"], config)
+    model = results["models"][(*config, seed)].eval()
+    weights = model.output.weight[0]
+    print(f"Selected seed = {seed}")
+    print("Readout weights (neuron order) = " + ", ".join(f"{weight:+.6f}" for weight in weights))
+    print(f"Readout bias = {model.output.bias.item():+.6f}")
+
     X = torch.cat([results["batches"][split]["X"] for split in ("train", "val", "test")])
     hidden, _ = model.recurrent(X)
-    weights = model.output.weight[0]
-    activations = (weights.sign() * hidden).numpy()
-    features = X[..., :4].numpy().copy()
+    # Orient each activation by its readout sign before ranking cycles.
+    signed_activations = (weights.sign() * hidden[:, FORECAST_BIN - 1]).numpy()
+    features = X[:, :FORECAST_BIN, :4].numpy().copy()
+    # Undo preprocessing's return scale and convert returns to basis points.
     features[..., 3] *= results["scaling"]["return_rms"] * 1e4
     del results
 
     output_dir = Path(__file__).resolve().parent / "figures"
     output_dir.mkdir(mode=0o700, exist_ok=True)
-    with plt.rc_context(
-        {
-            "font.family": "serif",
-            "font.serif": ["STIXGeneral", "Nimbus Roman", "DejaVu Serif"],
-            "mathtext.fontset": "stix",
-            "font.size": 8,
-            "axes.titlesize": 8,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "axes.axisbelow": True,
-        }
-    ):
-        for bin_number in range(24, 31):
-            plot_activations(
-                features, activations, weights.numpy(), bin_number,
-                output_dir / f"neuron_activations_bin{bin_number}.pdf",
-            )
+    with plt.rc_context(PLOT_STYLE):
+        plot_activations(
+            features, signed_activations, weights.numpy(),
+            output_dir / f"neuron_activations_bin{FORECAST_BIN}.pdf",
+        )
 
 
 if __name__ == "__main__":

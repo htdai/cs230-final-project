@@ -1,8 +1,9 @@
-"""Plot training and validation scores across the recurrent-model grid.
+"""Save ``hyperparameters_bce.pdf`` and print recurrent-grid BCE summaries.
 
 Each point shows the configuration with the lowest mean validation binary
 cross-entropy at that hyperparameter value. Error bars span the minimum and
-maximum across seeds.
+maximum across seeds. The printed summaries cover the grid size, best
+configurations, validation profiles, and median seed ranges.
 """
 
 from pathlib import Path
@@ -11,42 +12,37 @@ import matplotlib.pyplot as plt
 import polars as pl
 import torch
 
-import pipeline
+from pipeline import MODEL_COLUMNS
+from research.common import CONFIG_COLUMNS, PLOT_STYLE, load_results
 
 MODELS = ("rnn", "gru", "lstm")
-CONFIG_COLUMNS = pipeline.MODEL_COLUMNS[:-1]
-SEED_COLUMNS = (*pipeline.MODEL_COLUMNS, "split")
-HYPERPARAMETERS = pipeline.MODEL_COLUMNS[1:6]
+HYPERPARAMETERS = CONFIG_COLUMNS[1:-1]
 COLUMN_TITLES = (
     "Hidden size", "Layers", "Inter-layer dropout", "Output dropout", "Learning rate",
 )
-METRIC_TITLES = {"bce": "BCE loss ↓", "brier": "Brier score ↓"}
 SERIES = (("train", "Training", "#0072B2"), ("val", "Validation", "#D55E00"))
 
 
 @torch.no_grad()
-def score_seeds(results):
-    """Compute BCE and average Brier scores over the forecast bins.
+def score_configurations(results):
+    """Summarize BCE over seeds for each configuration and split.
 
     Parameters
     ----------
     results : dict
-        Saved pipeline results with memory-mapped forecasts and outcomes.
+        Saved pipeline results with forecasts, outcomes, and configuration
+        columns from ``training``.
 
     Returns
     -------
     polars.DataFrame
-        One row per recurrent configuration, seed, and training or
-        validation split with columns ``bce`` and ``brier``.
+        One row per recurrent configuration and training or validation split,
+        with the seed mean ``bce``, extrema ``bce_min`` and ``bce_max``, and
+        number of seeds ``n_seeds``.
     """
     outcomes = {split: results["batches"][split]["y"][:, None] for split, _, _ in SERIES}
-    brier = (
-        results["metrics"]
-        .filter(pl.col("model").is_in(MODELS), pl.col("split").is_in(list(outcomes)))
-        .group_by(*SEED_COLUMNS)
-        .agg(pl.col("brier").mean())
-    )
     rows = []
+    # Score saved probabilities on both splits to reproduce the plotted BCE.
     for key, forecasts in results["forecasts"].items():
         if key == ("brownian",):
             continue
@@ -56,33 +52,39 @@ def score_seeds(results):
                 probabilities, outcome.expand_as(probabilities)
             )
             rows.append((*key, split, loss.item()))
-    schema = {**brier.select(*SEED_COLUMNS).schema, "bce": pl.Float64}
-    bce = pl.DataFrame(rows, schema=schema, orient="row")
-    return brier.join(bce, on=SEED_COLUMNS, validate="1:1")
+    schema = {
+        **results["training"].select(*MODEL_COLUMNS).schema,
+        "split": pl.String,
+        "bce": pl.Float64,
+    }
+    return pl.DataFrame(rows, schema=schema, orient="row").group_by(
+        *CONFIG_COLUMNS, "split"
+    ).agg(
+        pl.col("bce").mean(),
+        pl.col("bce").min().alias("bce_min"),
+        pl.col("bce").max().alias("bce_max"),
+        pl.len().alias("n_seeds"),
+    )
 
 
-def profile_grid(metrics):
-    """Select configurations by mean validation BCE.
+def profile_grid(scores, validation):
+    """Select the lowest-validation-BCE configuration at each grid value.
 
     Parameters
     ----------
-    metrics : polars.DataFrame
-        Scores for each configuration, seed, and split from ``score_seeds``.
+    scores : polars.DataFrame
+        Configuration summaries for both splits from ``score_configurations``.
+    validation : polars.DataFrame
+        Validation rows from ``scores``, sorted by mean BCE and configuration.
 
     Returns
     -------
     dict of str to polars.DataFrame
         One table per hyperparameter, with training and validation scores
-        for each architecture and value, sorted by hyperparameter value.
-        Each metric has a seed mean and extrema with suffixes ``_min`` and
-        ``_max``. Error bars span the minimum and maximum across seeds.
+        for the same configuration at each architecture and value, sorted
+        by hyperparameter value.
     """
-    scores = metrics.group_by(*CONFIG_COLUMNS, "split").agg(
-        pl.col(*METRIC_TITLES).mean(),
-        pl.col(*METRIC_TITLES).min().name.suffix("_min"),
-        pl.col(*METRIC_TITLES).max().name.suffix("_max"),
-    )
-    validation = scores.filter(pl.col("split") == "val").sort("bce", *CONFIG_COLUMNS)
+    # Choose by validation loss, then recover both splits for those settings.
     return {
         parameter: (
             validation.unique(subset=["model", parameter], keep="first")
@@ -94,8 +96,63 @@ def profile_grid(metrics):
     }
 
 
-def plot_profiles(profiles, metric, path):
-    """Save a grid of training and validation profiles for one metric.
+def print_summary(validation, profiles):
+    """Print grid sizes, best configurations, and validation BCE profiles.
+
+    Parameters
+    ----------
+    validation : polars.DataFrame
+        Validation configuration summaries sorted by mean BCE and configuration.
+    profiles : dict of str to polars.DataFrame
+        Selected configuration scores from ``profile_grid``.
+
+    Notes
+    -----
+    The median seed range gives equal weight to each distinct configuration
+    represented in the figure.
+    """
+    counts = dict(validation.group_by("model").len().iter_rows())
+    configurations = ", ".join(f"{model.upper()} {counts[model]:,}" for model in MODELS)
+    seed_counts = ", ".join(str(count) for count in validation["n_seeds"].unique().sort())
+    print(
+        f"Grid configurations {configurations} | {seed_counts} seeds per configuration"
+        f" | {validation['n_seeds'].sum():,} total fits"
+    )
+    for model in MODELS:
+        best = validation.filter(pl.col("model") == model).row(0, named=True)
+        settings = ", ".join(f"{key}={best[key]:g}" for key in CONFIG_COLUMNS[1:])
+        print(
+            f"Best {model.upper()} validation BCE={best['bce']:.4f}, "
+            f"seed range={best['bce_max'] - best['bce_min']:.4f} ({settings})"
+        )
+
+    print("Best mean validation BCE by hyperparameter value")
+    print(f"{'Hyperparameter':<22} {'Value':>6} {'RNN':>8} {'GRU':>8} {'LSTM':>8}")
+    for parameter, table in profiles.items():
+        profile = (
+            table.filter(pl.col("split") == "val")
+            .pivot(on="model", index=parameter, values="bce")
+            .sort(parameter)
+            .select(parameter, *MODELS)
+        )
+        for value, *losses in profile.iter_rows():
+            formatted = " ".join(f"{loss:8.4f}" for loss in losses)
+            print(f"{parameter:<22} {value:6g} {formatted}")
+
+    medians = dict(
+        pl.concat(profiles.values())
+        .filter(pl.col("split") == "val")
+        .unique(subset=CONFIG_COLUMNS)
+        .group_by("model")
+        .agg((pl.col("bce_max") - pl.col("bce_min")).median())
+        .iter_rows()
+    )
+    ranges = ", ".join(f"{model.upper()} {medians[model]:.4f}" for model in MODELS)
+    print(f"Median validation BCE seed range across plotted configurations ({ranges})")
+
+
+def plot_profiles(profiles, path):
+    """Save the training and validation BCE profiles on twin axes.
 
     Error bars span the minimum and maximum across seeds.
 
@@ -103,8 +160,6 @@ def plot_profiles(profiles, metric, path):
     ----------
     profiles : dict of str to polars.DataFrame
         Selected configuration scores from ``profile_grid``.
-    metric : str
-        Metric column in ``METRIC_TITLES``.
     path : pathlib.Path
         Output PDF path.
     """
@@ -120,8 +175,8 @@ def plot_profiles(profiles, metric, path):
         positions = range(len(values))
         for axis, (split, label, color) in zip((ax, twin), SERIES):
             scores = panel.filter(pl.col("split") == split)
-            mean = scores[metric]
-            yerr = [mean - scores[f"{metric}_min"], scores[f"{metric}_max"] - mean]
+            mean = scores["bce"]
+            yerr = [mean - scores["bce_min"], scores["bce_max"] - mean]
             axis.errorbar(
                 positions, mean, yerr=yerr,
                 fmt="o-", color=color, linewidth=1.5, markersize=4,
@@ -142,7 +197,7 @@ def plot_profiles(profiles, metric, path):
         if col == 0:
             ax.set_ylabel(model.upper())
 
-    fig.suptitle(METRIC_TITLES[metric], fontsize=8)
+    fig.suptitle("BCE loss ↓", fontsize=8)
     handles = axes[0, 0].get_legend_handles_labels()[0] + twins[0].get_legend_handles_labels()[0]
     fig.legend(handles=handles, loc="outside lower center", ncols=2, frameon=False)
     fig.savefig(path)
@@ -150,29 +205,17 @@ def plot_profiles(profiles, metric, path):
 
 
 def main():
-    """Score the saved forecasts and write two profile figures."""
+    """Score the saved forecasts, print BCE summaries, and write the profile PDF."""
     # Each BCE calculation is small enough to benefit from one CPU thread.
     torch.set_num_threads(1)
-    path = pipeline.RESEARCH_DIR / "results.pt"
-    results = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
-    profiles = profile_grid(score_seeds(results))
-    del results
+    scores = score_configurations(load_results())
+    validation = scores.filter(pl.col("split") == "val").sort("bce", *CONFIG_COLUMNS)
+    profiles = profile_grid(scores, validation)
+    print_summary(validation, profiles)
     output_dir = Path(__file__).resolve().parent / "figures"
-    output_dir.mkdir(exist_ok=True)
-    with plt.rc_context(
-        {
-            "font.family": "serif",
-            "font.serif": ["STIXGeneral", "Nimbus Roman", "DejaVu Serif"],
-            "mathtext.fontset": "stix",
-            "font.size": 8,
-            "axes.titlesize": 8,
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "axes.axisbelow": True,
-        }
-    ):
-        for metric in METRIC_TITLES:
-            plot_profiles(profiles, metric, output_dir / f"hyperparameters_{metric}.pdf")
+    output_dir.mkdir(mode=0o700, exist_ok=True)
+    with plt.rc_context(PLOT_STYLE):
+        plot_profiles(profiles, output_dir / "hyperparameters_bce.pdf")
 
 
 if __name__ == "__main__":
