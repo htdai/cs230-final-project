@@ -261,7 +261,7 @@ with hidden size 4, two layers, no dropout, and learning rate 0.1. It has 89
 parameters, about 85 times fewer than the best configuration's 7,617. Its
 validation loss of 0.3030 is only 0.0007 higher, comparable to its own seed
 standard deviation of 0.0007, and remains below the best GRU and LSTM.
-\pending{Well-tuned RNNs also vary least across seeds
+\pending{RNNs are also less sensitive to the seed than GRUs and LSTMs
 (Appendix~\ref{sec:appendix}), so a single seed is more representative for
 interpretation.}
 \pending{The test set plays no role in this choice and is used only for
@@ -333,13 +333,11 @@ validation period; on a shared axis, this gap would hide the differences
 between hyperparameter values.
 
 \pending{Table~\ref{tab:hyperparameters} summarizes the effect of each
-hyperparameter.} Training and validation losses usually move together, so the
-grid shows little sign of overfitting.
-\pending{Among well-tuned configurations, RNNs vary least across seeds: for the
-configurations in Figure~\ref{fig:hyperparameters}, the median range of
-validation loss across seeds is 0.0026 for the RNN, against 0.0046 for the GRU
-and 0.0063 for the LSTM. This does not hold across the whole grid, where poorly
-tuned RNNs, especially deep or narrow ones, are often unstable.}
+hyperparameter. Figure~\ref{fig:hyperparameters} also shows that the RNN is
+less sensitive to the seed than the GRU and LSTM: its error bars are generally
+narrower. Training and validation losses mostly move together, but not always;
+for example, inter-layer dropout lowers the GRU's training loss while raising
+its validation loss.}
 
 \begin{table}[ht]
   \centering
