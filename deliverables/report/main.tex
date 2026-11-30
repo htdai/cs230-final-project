@@ -312,9 +312,14 @@ pooling all 16,121 training, validation, and test cycles.
 Figure~\ref{fig:neurons} plots $a^{\left(k\right)}_{290,j}$ against the
 cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$.
 For every neuron, the points lie close to a single curve: cycles with the same
-return have nearly the same activation, whatever their trading activity or
-volatility. The return accounts for at least 97\% of the variation in each
-neuron, so this one plot shows what the neurons encode. All four are smooth
+return have nearly the same activation, whatever their other features. The
+return accounts for at least 97\% of the variance of each neuron's
+activation,\footnote{I group cycles into 40 equal-count bins of
+  $r^{\left(k\right)}_{290}$ and treat each bin's median activation as the
+  part the return explains: the share is $1-\operatorname{Var}\left(a-m\right)
+  /\operatorname{Var}\left(a\right)$, where $m$ is the median of a cycle's bin.
+  It is 99.5\%, 98.5\%, 97.5\%, and 99.3\% for neurons 1 to 4.} so it
+dominates what the neurons encode. All four are smooth
 steps in the return. Neurons 1 and 4 switch near zero: neuron 1 sharply,
 recording whether the price is above its opening value, and neuron 4
 gradually, tracking the size of the move. They follow the Brownian forecast's
