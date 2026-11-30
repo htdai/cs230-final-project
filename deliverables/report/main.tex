@@ -107,7 +107,7 @@ target is fixed by the contract's settlement rule.
 Zeng et al.\ show that one-layer linear models often match or beat Transformer
 forecasters on standard time-series benchmarks \cite{zeng2023transformers}, a
 reminder that strong simple baselines are essential. Here, the Brownian
-forecast plays that role.
+baseline plays that role.
 
 \paragraph{Prediction and cryptocurrency markets.}
 Prediction-market prices are commonly read as probabilities and are often
@@ -115,12 +115,7 @@ accurate forecasts \cite{wolfers2004prediction}, which makes the probability
 of the outcome, scored by the Brier score, the natural target. Bitcoin trades
 across fragmented venues, and a component of signed order flow common to them
 explains much of its returns \cite{makarov2020trading}, which supports trade
-imbalance as an input.
-
-\paragraph{Interpreting recurrent networks.}
-Sussillo and Barak analyze trained RNNs through the fixed points of their
-dynamics \cite{sussillo2013opening}. I instead relate each hidden unit directly
-to an interpretable input, the cumulative return.}
+imbalance as an input.}
 
 \section{Dataset}
 
