@@ -264,13 +264,13 @@ RNNs are also less sensitive to the seed (Appendix~\ref{sec:appendix}), so a
 single seed is more representative for interpretation.
 
 \paragraph{Comparison with the Brownian baseline.}
-Figure~\ref{fig:comparison} reports both models by bin \pending{on the test
+Figure~\ref{fig:comparison} reports both models by bin on the test
 set; Appendix~\ref{sec:train-val} shows the same comparison on training and
-validation cycles}. Forecasts improve as cycle end approaches. On the test set, the selected RNN lowers the Brier score
+validation cycles. Forecasts improve as cycle end approaches. On the test set, the selected RNN lowers the Brier score
 from 0.0987 to 0.0922, or 6.6\%, averaged over bins; each of the 10 seeds
 scores between 0.0920 and 0.0926. The reduction is 5--6\% in bins 24 through
-29 and 25\% in bin 30, where the baseline's forecasts are \pending{0 or 1 except
-for exact ties}. ROC-AUC
+29 and 25\% in bin 30, where the baseline's forecasts are 0 or 1 except
+for exact ties. ROC-AUC
 rises from 0.929 to 0.942. Accuracy is almost unchanged, at 87.4\% against
 87.3\%: at the 0.5 threshold, the baseline reduces to predicting Up if
 $P_t^{\left(k\right)}\ge P_0^{\left(k\right)}$ and Down otherwise, and the
@@ -280,8 +280,8 @@ probabilities rather than different directional calls.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/baseline_comparison_test.pdf}
-  \caption{\pending{Per-bin results for the selected RNN (mean over 10 seeds)
-    and the Brownian baseline on 3,225 test cycles.}}
+  \caption{\pending{Per-bin test results for the selected RNN (averaged over 10
+    seeds) and the Brownian baseline.}}
   \label{fig:comparison}
 \end{figure}
 
@@ -383,7 +383,7 @@ almost unchanged.}
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/baseline_comparison_train_val.pdf}
-  \caption{\pending{Per-bin results for the selected RNN (mean over 10 seeds)
+  \caption{\pending{Per-bin results for the selected RNN (averaged over 10 seeds)
     and the Brownian baseline on training (top) and validation (bottom) cycles.}}
   \label{fig:train-val}
 \end{figure}
