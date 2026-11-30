@@ -345,9 +345,10 @@ with the Brownian baseline and three variants of it
 its opening value, the Brownian baseline's forecast approaches 0 or 1 too
 quickly, whereas the RNN's forecast follows the observed share. Replacing the
 normal distribution in the baseline with a wider or fatter-tailed one narrows
-this gap without closing it: the best variant, a Student-$t$ distribution with
-about 1.8 degrees of freedom, lowers the mean test Brier score over bins 24
-through 29 from 0.1099 to 0.1063, against 0.1034 for the RNN. Combining four
+this gap without closing it. At this bin, the stretched normal leaves the
+Brownian baseline's test Brier score of 0.0824 unchanged, while the Student-$t$
+distribution, with 1.7 degrees of freedom, lowers it to 0.0796, against 0.0770
+for the RNN. Combining four
 steps in the return lets the RNN respond to it more flexibly than these
 curves in the standardized return.}
 
