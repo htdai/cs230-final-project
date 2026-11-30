@@ -338,22 +338,26 @@ forecast can approach 0 or 1.
 \end{figure}
 
 \pending{\paragraph{Why the RNN beats the baseline.}
-Figure~\ref{fig:response} compares the mean
-forecasts of the RNN and the Brownian baseline at $t=290$ with the observed
-share of Up outcomes, across values of the cumulative return. Once the price is
-a few basis points from its opening value, the Brownian baseline's forecast
-approaches 0 or 1 too quickly, whereas the RNN's forecast follows the observed
-share. Combining four steps in the return lets the RNN's forecast rise more
-gradually than the single standardized return allows. Averaged over the 40
-bins of the figure, the RNN's mean forecast is 0.013 from the observed share,
-against 0.043 for the Brownian baseline.}
+Figure~\ref{fig:response} compares the RNN's mean forecasts at $t=290$ with the
+observed share of Up outcomes across values of the cumulative return, together
+with the Brownian baseline and three variants of it
+(Appendix~\ref{sec:alternatives}). Once the price is a few basis points from
+its opening value, the Brownian baseline's forecast approaches 0 or 1 too
+quickly, whereas the RNN's forecast follows the observed share. Replacing the
+normal distribution in the baseline with a wider or fatter-tailed one narrows
+this gap without closing it: the best variant, a Student-$t$ distribution with
+about 1.8 degrees of freedom, lowers the mean test Brier score over bins 24
+through 29 from 0.1099 to 0.1063, against 0.1034 for the RNN. Combining four
+steps in the return lets the RNN respond to it more flexibly than these
+curves in the standardized return.}
 
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/response_curve.pdf}
-  \caption{\pending{Mean forecasts of the RNN and the Brownian baseline, and
-      the observed share of Up outcomes, at $t=290$ within 40 equal-count bins
-      of the cumulative return $r^{\left(k\right)}_{290}$.}}
+  \caption{\pending{Mean forecasts of the RNN and of one baseline per panel,
+      and the observed share of Up outcomes, at $t=290$ within 40 equal-count
+      bins of the cumulative return $r^{\left(k\right)}_{290}$; bins beyond
+      $\pm12$ basis points are not shown.}}
   \label{fig:response}
 \end{figure}
 
@@ -519,5 +523,54 @@ almost unchanged.
     and the Brownian baseline on training (top) and validation (bottom) cycles.}
   \label{fig:train-val}
 \end{figure}
+
+\section{\pending{Alternative baselines}}
+\label{sec:alternatives}
+
+\pending{The three variants in Figure~\ref{fig:response} keep the Brownian
+baseline's standardized return, the argument of $\Phi$ in Section~\ref{sec:methods},
+\[
+  z^{\left(k\right)}_t=\frac{300r_t^{\left(k\right)}}
+  {t\sigma_t^{\left(k\right)}\sqrt{m}},
+\]
+and replace only the function that maps it to a probability. The stretched
+normal forecasts $\Phi\left(z/c\right)$, the Student-$t$ forecasts
+$F_\nu\left(z\right)$, and the stretched Student-$t$ forecasts
+$F_\nu\left(z/c\right)$, where $F_\nu$ is the CDF of a Student-$t$
+distribution with $\nu$ degrees of freedom. For each of bins 24 through 29, I
+fit $c$ and $\nu$ on training cycles by minimizing the mean binary
+cross-entropy, the loss used to train the RNN, with the Nelder--Mead method in
+SciPy applied to $\log c$ and $\log\nu$. Each variant has at most two
+parameters, so no regularization or validation split is needed.
+Figure~\ref{fig:response} applies the bin-29 fits to all cycles.
+
+The fitted scale of the stretched normal ranges from 1.8 to 2.3, and the
+fitted Student-$t$ has 1.6 to 1.9 degrees of freedom. In the stretched
+Student-$t$, $\nu$ ranges from 1.6 to 2.0 and $c$ from 0.9 to 1.1, so the extra
+scale adds little. Table~\ref{tab:alternatives} reports test Brier scores:
+widening the normal recovers about a quarter of the RNN's gain over the
+Brownian baseline, and the Student-$t$ about half.}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{@{}cccccc@{}}
+    \toprule
+    \textbf{Bin} & \textbf{Brownian} & \textbf{Stretched normal} &
+    \textbf{Student-$t$} & \textbf{Stretched Student-$t$} & \textbf{RNN} \\
+    \midrule
+    24 & 0.1360 & 0.1306 & 0.1306 & 0.1303 & 0.1276 \\
+    25 & 0.1233 & 0.1206 & 0.1194 & 0.1194 & 0.1173 \\
+    26 & 0.1148 & 0.1128 & 0.1112 & 0.1112 & 0.1086 \\
+    27 & 0.1074 & 0.1062 & 0.1042 & 0.1042 & 0.1008 \\
+    28 & 0.0956 & 0.0960 & 0.0928 & 0.0928 & 0.0894 \\
+    29 & 0.0824 & 0.0824 & 0.0796 & 0.0795 & 0.0770 \\
+    \midrule
+    Mean & 0.1099 & 0.1081 & 0.1063 & 0.1063 & 0.1034 \\
+    \bottomrule
+  \end{tabular}
+  \caption{\pending{Test Brier score of the Brownian baseline, its three
+      variants, and the RNN in bins 24 through 29.}}
+  \label{tab:alternatives}
+\end{table}
 
 \end{document}

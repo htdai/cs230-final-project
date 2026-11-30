@@ -1,9 +1,8 @@
-"""Save the 290-second response curves to ``figures/response_curve.pdf``.
+"""Save the four-panel bin-29 comparison to ``figures/response_curve.pdf``.
 
-Pool training, validation, and test cycles into 40 equal-count bins of
-cumulative return. Plot mean RNN and Brownian Up forecasts and observed Up
-shares at each bin's mean return. Print each model's mean absolute gap to
-the observed Up share across all 40 bins.
+Print training fit parameters and test Brier scores for forecast bins 24–29.
+Plot observed Up shares and mean forecasts in 40 equal-count return bins
+across all cycles and print each forecast's mean absolute gap to the shares.
 """
 
 from pathlib import Path
@@ -11,7 +10,10 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
+from scipy.optimize import minimize
+from scipy.stats import norm, t
 
+from data.preprocess import BINS_PER_CYCLE
 from models.brownian import RETURN_INDEX
 from pipeline import FORECAST_BINS
 from research.common import PLOT_STYLE, load_results, select_configuration, select_seed
@@ -19,60 +21,146 @@ from research.common import PLOT_STYLE, load_results, select_configuration, sele
 # Bin 29 (290 seconds) matches the neuron analysis.
 FORECAST_BIN = 29
 RETURN_BINS = 40
+BASELINE_NAMES = ("Brownian", "Stretched normal", "Student-t", "Stretched Student-t")
 
 
-def plot_response(returns, rnn, brownian, outcomes):
-    """Plot bin averages and print mean absolute gaps to observed Up shares.
-
-    Each point uses the mean cumulative return of its equal-count bin.
-    The gaps are averaged across all return bins.
+def brownian_score(X, b):
+    """Compute the standardized Brownian forecast score for one bin.
 
     Parameters
     ----------
-    returns : torch.Tensor
-        Cumulative return at the forecast bin in basis points for each cycle.
-    rnn, brownian, outcomes : torch.Tensor
-        RNN and Brownian Up probabilities and observed outcomes (0 or 1),
-        aligned with the pooled returns.
+    X : torch.Tensor
+        CPU inputs of shape ``(cycles, bins, features)`` in feature order.
+    b : int
+        Zero-based index of the forecast bin, after the first bin.
+
+    Returns
+    -------
+    numpy.ndarray
+        Standardized projected final return for each cycle.
     """
-    returns, rnn, brownian, outcomes = (values.numpy() for values in (returns, rnn, brownian, outcomes))
+    n = b + 1
+    m = BINS_PER_CYCLE - n
+    cumulative = X[:, :n, RETURN_INDEX]
+    current = cumulative[:, -1]
+    increments = torch.diff(cumulative, dim=1, prepend=torch.zeros_like(cumulative[:, :1]))
+    # Use the baseline's sample variance formula, including the move from the open.
+    sum_squares = increments.square().cumsum(dim=1)[:, -1]
+    variance = (sum_squares - current.square() / n).clamp_min(0) / (n - 1)
+    mean = current * (BINS_PER_CYCLE / n)
+    std = (variance * m).sqrt().clamp_min(torch.finfo(X.dtype).tiny)
+    return (mean / std).numpy()
+
+
+def fit_alternatives(z, outcomes):
+    """Fit the three alternative CDFs by training binary cross-entropy.
+
+    Parameters
+    ----------
+    z : numpy.ndarray
+        Brownian scores at one forecast bin for the training cycles.
+    outcomes : numpy.ndarray
+        Binary Up outcomes for the same cycles.
+
+    Returns
+    -------
+    tuple of float
+        Scale of the stretched normal, degrees of freedom of the Student-t,
+        and degrees of freedom and scale of the stretched Student-t.
+    """
+    def loss(log_parameters, distribution, names):
+        parameters = dict(zip(names, np.exp(log_parameters)))
+        p = np.clip(distribution.cdf(z, **parameters), 1e-12, 1 - 1e-12)
+        return -(outcomes * np.log(p) + (1 - outcomes) * np.log1p(-p)).mean()
+
+    # Each fit has at most two parameters, so no regularization or validation split is needed.
+    parameters = []
+    for distribution, names, initial in (
+        (norm, ("scale",), (0.5,)),
+        (t, ("df",), (0.5,)),
+        (t, ("df", "scale"), (0.5, 0)),
+    ):
+        fit = minimize(loss, initial, args=(distribution, names), method="Nelder-Mead")
+        if not fit.success:
+            raise RuntimeError(f"{distribution.name} fit for {names} failed: {fit.message}")
+        parameters.extend(np.exp(fit.x))
+    return tuple(parameters)
+
+
+def alternative_forecasts(z, parameters):
+    """Apply the three fitted distributions to Brownian scores.
+
+    Parameters
+    ----------
+    z : numpy.ndarray
+        Brownian scores of shape ``(cycles,)`` or ``(cycles, bins)``.
+    parameters : sequence of float or numpy.ndarray
+        Parameters in ``fit_alternatives`` order, each scalar or one per bin.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Stretched normal, Student-t, and stretched Student-t Up forecasts,
+        each with the same shape as ``z``.
+    """
+    c, nu, stretched_nu, stretched_c = parameters
+    return norm.cdf(z, scale=c), t.cdf(z, df=nu), t.cdf(z, df=stretched_nu, scale=stretched_c)
+
+
+def plot_response(returns, rnn, baselines, outcomes):
+    """Save return-bin averages and print mean absolute gaps to observed Up shares.
+
+    Parameters
+    ----------
+    returns : numpy.ndarray
+        Cumulative return at the forecast bin in basis points for each cycle.
+    rnn, outcomes : numpy.ndarray
+        RNN Up probabilities and binary Up outcomes aligned with the returns.
+    baselines : sequence of numpy.ndarray
+        Baseline Up probabilities in ``BASELINE_NAMES`` order, aligned with
+        the returns.
+    """
     return_groups = [
         indices for indices in np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS)
         if indices.size
     ]
-    group_returns = np.array([returns[indices].mean() for indices in return_groups])
-    observed, recurrent, baseline = (
+    group_returns, observed, recurrent, *group_baselines = (
         np.array([values[indices].mean() for indices in return_groups])
-        for values in (outcomes, rnn, brownian)
+        for values in (returns, outcomes, rnn, *baselines)
     )
-    fig, ax = plt.subplots(figsize=(6.5, 2.6), layout="constrained")
-    ax.axvline(0, color="#bbbbbb", linewidth=0.5)
-    # Show every bin; the extreme bin means lie within ±50 bp, as in the neuron figure.
-    xlim = (-50, 50)
-    ax.plot(
-        group_returns, observed, "o", color="black", markersize=3.5,
-        markeredgewidth=0.65, markerfacecolor="none", label="Observed Up share",
-        zorder=3, clip_on=False,
+    fig, axes = plt.subplots(1, 4, figsize=(6.5, 2.0), sharey=True, layout="constrained")
+    for ax, name, baseline in zip(axes, BASELINE_NAMES, group_baselines):
+        ax.axvline(0, color="#bbbbbb", linewidth=0.5)
+        ax.plot(
+            group_returns, observed, "o", color="black", markersize=3,
+            markeredgewidth=0.65, markerfacecolor="none", label="Observed Up share", zorder=3,
+        )
+        ax.plot(group_returns, recurrent, color="#0072B2", linewidth=1.25, label="RNN")
+        ax.plot(group_returns, baseline, "--", color="#777777", linewidth=1.25, label="Baseline")
+        ax.grid(axis="y", color="#dddddd", linewidth=0.5)
+        # Return bins outside the central range are off-axis.
+        ax.set(
+            title=name.replace("-t", "-$t$"), xlabel="Cumulative return (bp)",
+            xlim=(-12, 12), xticks=[-10, -5, 0, 5, 10],
+        )
+    axes[0].set(ylabel="Probability of Up", ylim=(0, 1))
+    fig.legend(
+        *axes[0].get_legend_handles_labels(), loc="outside lower center", ncols=3, frameon=False,
     )
-    ax.plot(group_returns, recurrent, color="#0072B2", linewidth=1.25, label="RNN")
-    ax.plot(group_returns, baseline, "--", color="#777777", linewidth=1.25, label="Brownian")
-    ax.grid(axis="y", color="#dddddd", linewidth=0.5)
-    ax.set(xlabel="Cumulative return (bp)", ylabel="Probability of Up", xlim=xlim, ylim=(0, 1))
-    ax.legend(loc="upper left", frameon=False)
     output_dir = Path(__file__).resolve().parent / "figures"
     output_dir.mkdir(mode=0o700, exist_ok=True)
     fig.savefig(output_dir / "response_curve.pdf")
     plt.close(fig)
 
-    brownian_gap = np.abs(baseline - observed).mean()
-    rnn_gap = np.abs(recurrent - observed).mean()
     print(f"\nBin {FORECAST_BIN} response curve by cumulative return ({len(returns):,} cycles)")
     print(f"Mean absolute gap to observed Up share (all {len(return_groups)} equal-count return bins)")
-    print(f"Brownian {brownian_gap:.4f} | RNN {rnn_gap:.4f}")
+    for name, forecast in zip(("RNN", *BASELINE_NAMES), (recurrent, *group_baselines)):
+        print(f"{name:<19} {np.abs(forecast - observed).mean():.4f}")
 
 
 def main():
-    """Pool the saved bin-29 forecasts and outcomes for the response curves."""
+    """Print the fitted parameters and test scores, then save the response curves."""
+    torch.set_num_threads(1)
     results = load_results()
     configuration, *_ = select_configuration(results)
     seed = select_seed(results["training"], configuration)
@@ -81,16 +169,50 @@ def main():
     batches, scale = results["batches"], results["scaling"]["return_rms"] * 1e4
     del results
 
-    column = FORECAST_BIN - 1 - FORECAST_BINS.start
     splits = ("train", "val", "test")
+    bins = range(FORECAST_BINS.start + 1, FORECAST_BIN + 1)
+    scores = {
+        split: np.column_stack([brownian_score(batches[split]["X"], b - 1) for b in bins])
+        for split in splits
+    }
+    outcomes = {split: batches[split]["y"].numpy() for split in splits}
+    for split in splits:
+        np.testing.assert_allclose(
+            norm.cdf(scores[split]), brownian[split][:, :len(bins)].numpy(), atol=1e-6, rtol=0,
+        )
+
+    parameters = np.array([fit_alternatives(z, outcomes["train"]) for z in scores["train"].T])
+    print("Training fits by forecast bin")
+    print(f"{'Bin':>3}  {'Stretched normal c':>18}  {'Student-t ν':>11}  {'Stretched Student-t (ν, c)':>26}")
+    for b, (c, nu, stretched_nu, stretched_c) in zip(bins, parameters):
+        print(f"{b:3d}  {c:18.4f}  {nu:11.4f}  {f'({stretched_nu:.4f}, {stretched_c:.4f})':>26}")
+
+    test_forecasts = (
+        brownian["test"][:, :len(bins)].numpy(),
+        *alternative_forecasts(scores["test"], parameters.T),
+        rnn["test"][:, :len(bins)].numpy(),
+    )
+    brier = np.column_stack([
+        np.square(forecast - outcomes["test"][:, None]).mean(axis=0)
+        for forecast in test_forecasts
+    ])
+    names = (*BASELINE_NAMES, "RNN")
+    widths = [max(len(name), 6) for name in names]
+    print("\nTest Brier scores")
+    print(f"{'Bin':>4}" + "".join(f"  {name:>{width}}" for name, width in zip(names, widths)))
+    for label, row in zip((*bins, "Mean"), np.vstack((brier, brier.mean(axis=0)))):
+        print(f"{label:>4}" + "".join(f"  {value:{width}.4f}" for value, width in zip(row, widths)))
+
+    column = FORECAST_BIN - 1 - FORECAST_BINS.start
     pooled_returns = torch.cat([
         batches[split]["X"][:, FORECAST_BIN - 1, RETURN_INDEX] for split in splits
-    ]) * scale
-    pooled_rnn = torch.cat([rnn[split][:, column] for split in splits])
-    pooled_brownian = torch.cat([brownian[split][:, column] for split in splits])
-    pooled_outcomes = torch.cat([batches[split]["y"] for split in splits])
+    ]).numpy() * scale
+    pooled_rnn = np.concatenate([rnn[split][:, column].numpy() for split in splits])
+    pooled_brownian = np.concatenate([brownian[split][:, column].numpy() for split in splits])
+    pooled_z = np.concatenate([scores[split][:, -1] for split in splits])
+    pooled_baselines = (pooled_brownian, *alternative_forecasts(pooled_z, parameters[-1]))
     with plt.rc_context(PLOT_STYLE):
-        plot_response(pooled_returns, pooled_rnn, pooled_brownian, pooled_outcomes)
+        plot_response(pooled_returns, pooled_rnn, pooled_baselines, np.concatenate(tuple(outcomes.values())))
 
 
 if __name__ == "__main__":
