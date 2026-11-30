@@ -8,10 +8,9 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-import polars as pl
 import torch
 
-from research.common import CONFIG_COLUMNS, PLOT_STYLE, load_results, select_configuration
+from research.common import PLOT_STYLE, load_results, select_configuration, select_seed
 
 # Later bins reduce tanh saturation. Bin 30 is the full-cycle sanity check.
 FORECAST_BIN = 29
@@ -23,34 +22,6 @@ SERIES = (
     ("Top 10% (toward Up)", "#009E73"),
     ("Bottom 10% (toward Down)", "#D55E00"),
 )
-
-
-def select_seed(training, config):
-    """Select the seed closest to the median validation BCE.
-
-    Parameters
-    ----------
-    training : polars.DataFrame
-        Validation BCE for each recurrent configuration and seed.
-    config : tuple
-        Selected configuration in ``CONFIG_COLUMNS`` order.
-
-    Returns
-    -------
-    int
-        Selected seed, breaking ties by the lower seed.
-    """
-    candidates = training.filter(
-        *(pl.col(column) == value for column, value in zip(CONFIG_COLUMNS, config))
-    )
-    # Bracket the median by the middle losses so ties stay exact.
-    loss = pl.col("val_bce")
-    return candidates.filter(
-        loss.is_between(
-            loss.quantile(0.5, interpolation="lower"),
-            loss.quantile(0.5, interpolation="higher"),
-        )
-    )["seed"].min()
 
 
 def plot_activations(features, signed_activations, weights, path):

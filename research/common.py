@@ -82,3 +82,31 @@ def select_configuration(results):
         parameter_counts[0],
         lowest_mean_val_bce,
     )
+
+
+def select_seed(training, config):
+    """Select the seed closest to the median validation BCE.
+
+    Parameters
+    ----------
+    training : polars.DataFrame
+        Validation BCE for each recurrent configuration and seed.
+    config : tuple
+        Selected configuration in ``CONFIG_COLUMNS`` order.
+
+    Returns
+    -------
+    int
+        Selected seed, breaking ties by the lower seed.
+    """
+    candidates = training.filter(
+        *(pl.col(column) == value for column, value in zip(CONFIG_COLUMNS, config))
+    )
+    # Bracket the median by the middle losses so ties stay exact.
+    loss = pl.col("val_bce")
+    return candidates.filter(
+        loss.is_between(
+            loss.quantile(0.5, interpolation="lower"),
+            loss.quantile(0.5, interpolation="higher"),
+        )
+    )["seed"].min()
