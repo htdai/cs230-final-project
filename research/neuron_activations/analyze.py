@@ -1,8 +1,9 @@
 """Save ``figures/neuron_activations.pdf`` and print bin-29 neuron response statistics.
 
-Plot signed activations against cumulative return for all cycles. Print the
-readout, response statistics, and correlations before and after subtracting
-the return-bin median activation.
+Plot signed activations against cumulative return for all cycles and show
+mean activations at mean returns for the equal-count return bins. Print the readout,
+response statistics, and correlations before and after subtracting each
+group's mean activation.
 """
 
 from pathlib import Path
@@ -19,36 +20,36 @@ FORECAST_BIN = 29
 RETURN_BINS = 40
 
 
-def switching_point(bin_returns, bin_activations):
+def switching_point(group_returns, group_activations):
     """Find the interpolated zero crossing closest to zero return.
 
     Parameters
     ----------
-    bin_returns : numpy.ndarray
-        Median cumulative return in basis points in each return bin, sorted
+    group_returns : numpy.ndarray
+        Mean cumulative return in basis points in each return bin, sorted
         in ascending order.
-    bin_activations : numpy.ndarray
-        Median signed activation of one neuron in the same bins.
+    group_activations : numpy.ndarray
+        Mean signed activation of one neuron in the same groups.
 
     Returns
     -------
     float or None
         Crossing in basis points, or None if the curve never reaches zero.
     """
-    left, right = bin_activations[:-1], bin_activations[1:]
+    left, right = group_activations[:-1], group_activations[1:]
     changes = left * right < 0
     fraction = -left[changes] / (right[changes] - left[changes])
     crossings = np.concatenate((
-        bin_returns[bin_activations == 0],
-        bin_returns[:-1][changes] + fraction * np.diff(bin_returns)[changes],
+        group_returns[group_activations == 0],
+        group_returns[:-1][changes] + fraction * np.diff(group_returns)[changes],
     ))
     if crossings.size:
         return float(crossings[np.abs(crossings).argmin()])
     return None
 
 
-def plot_responses(returns, signed_activations, weights, bin_returns, bin_activations, path):
-    """Save signed activation scatterplots and binned median response curves.
+def plot_responses(returns, signed_activations, weights, group_returns, group_activations, path):
+    """Save signed activation scatterplots and return-group mean response curves.
 
     Parameters
     ----------
@@ -59,10 +60,10 @@ def plot_responses(returns, signed_activations, weights, bin_returns, bin_activa
         contribute to a higher Up logit.
     weights : numpy.ndarray
         Readout weight for each neuron, in model order.
-    bin_returns : numpy.ndarray
-        Median cumulative return in basis points in each equal-count bin.
-    bin_activations : numpy.ndarray
-        Median signed activation in each bin, of shape ``(bins, neurons)``.
+    group_returns : numpy.ndarray
+        Mean cumulative return in basis points in each return bin.
+    group_activations : numpy.ndarray
+        Mean signed activation in each group, of shape ``(groups, neurons)``.
     path : pathlib.Path
         Output PDF path.
     """
@@ -77,8 +78,8 @@ def plot_responses(returns, signed_activations, weights, bin_returns, bin_activa
         ax.grid(axis="y", color="#dddddd", linewidth=0.5)
         ax.axvline(0, color="#bbbbbb", linewidth=0.5)
         ax.axhline(0, color="#bbbbbb", linewidth=0.5)
-        ax.plot(bin_returns, bin_activations[:, neuron], color="#D55E00", linewidth=1.25)
-        ax.set(title=f"Neuron {neuron + 1} (w = {weight:+.2f})", xlabel="Cumulative return (bp)")
+        ax.plot(group_returns, group_activations[:, neuron], color="#D55E00", linewidth=1.25)
+        ax.set(title=f"Neuron {neuron + 1} (|w| = {abs(weight):.2f})", xlabel="Cumulative return (bp)")
     axes[0].set(
         ylabel="Signed activation", xlim=(-50, 50), xticks=[-40, -20, 0, 20, 40],
         ylim=(-1.05, 1.05), yticks=[-1, -0.5, 0, 0.5, 1],
@@ -116,23 +117,25 @@ def main():
     predictors = np.stack((returns, np.sign(returns), brownian_z.clamp(-6, 6).numpy(), volatility))
     correlations = np.corrcoef(signed_activations.T, predictors)[:len(weights), len(weights):]
 
-    return_bins = [
+    return_groups = [
         indices for indices in np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS)
         if indices.size
     ]
-    bin_returns = np.array([np.median(returns[indices]) for indices in return_bins])
-    bin_activations = np.array([np.median(signed_activations[indices], axis=0) for indices in return_bins])
+    group_sizes = [indices.size for indices in return_groups]
+    group_returns = np.array([returns[indices].mean() for indices in return_groups])
+    group_activations = np.array([signed_activations[indices].mean(axis=0) for indices in return_groups])
     saturation = (np.abs(signed_activations) > 0.999).mean(axis=0)
 
     print(f"\nBin {FORECAST_BIN} neuron response ({len(returns):,} cycles)")
+    print(f"{len(return_groups)} equal-count return bins ({min(group_sizes)} to {max(group_sizes)} cycles each)")
     print(
         f"{'Neuron':<6} {'Switch (bp)':>11} {'|a| > 0.999':>11}"
         f" {'r(Return)':>10} {'r(Sign)':>9} {'r(Brownian z)':>14} {'r(Volatility)':>14}"
     )
     for neuron, (activation, share, row) in enumerate(
-        zip(bin_activations.T, saturation, correlations), start=1,
+        zip(group_activations.T, saturation, correlations), start=1,
     ):
-        crossing = switching_point(bin_returns, activation)
+        crossing = switching_point(group_returns, activation)
         switch = f"{crossing:+.2f}" if crossing is not None else "n/a"
         print(
             f"{neuron:<6} {switch:>11} {share:11.1%}"
@@ -140,9 +143,11 @@ def main():
         )
 
     residuals = np.empty_like(signed_activations)
-    for indices, median in zip(return_bins, bin_activations):
-        residuals[indices] = signed_activations[indices] - median
-    return_r2 = 1 - residuals.var(axis=0) / signed_activations.var(axis=0)
+    for indices, mean in zip(return_groups, group_activations):
+        residuals[indices] = signed_activations[indices] - mean
+    centered_activations = signed_activations - signed_activations.mean(axis=0)
+    # With group means, this is exactly the share of variance explained by the equal-count return bins.
+    return_r2 = 1 - np.square(residuals).sum(axis=0) / np.square(centered_activations).sum(axis=0)
 
     # The first three input channels are log trade count, log notional, and imbalance.
     forecast_inputs = X[:, FORECAST_BIN - 1, :3].numpy()
@@ -150,7 +155,7 @@ def main():
     raw_correlations = np.corrcoef(signed_activations.T, other_predictors)[:len(weights), len(weights):]
     residual_correlations = np.corrcoef(residuals.T, other_predictors)[:len(weights), len(weights):]
 
-    print("\nCumulative return R² and Pearson correlations (raw / residual)")
+    print("\nReturn-group R² and Pearson correlations (raw / residual)")
     print(
         f"{'Neuron':<6} {'R²':>6} {'Log trade count (std)':>21} {'Log notional (std)':>21}"
         f" {'Trade imbalance':>21} {'10 s return (bp)':>21} {'Realized vol.':>21}"
@@ -165,7 +170,7 @@ def main():
     output_dir.mkdir(mode=0o700, exist_ok=True)
     with plt.rc_context(PLOT_STYLE):
         plot_responses(
-            returns, signed_activations, weights.numpy(), bin_returns, bin_activations,
+            returns, signed_activations, weights.numpy(), group_returns, group_activations,
             output_dir / "neuron_activations.pdf",
         )
 

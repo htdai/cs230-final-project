@@ -310,15 +310,16 @@ pooling all 16,121 training, validation, and test cycles.
 
 \pending{\paragraph{What each neuron encodes.}
 Figure~\ref{fig:neurons} plots $a^{\left(k\right)}_{290,j}$ against the
-cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$.
-For every neuron, the points lie close to a single curve: cycles with the same
+cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$;
+the orange line is the mean activation within 40 equal-count bins of the
+return. For every neuron, the points lie close to a single curve: cycles with the same
 return have nearly the same activation, whatever their other features. The
 return accounts for at least 97\% of the variance of each neuron's
-activation,\footnote{I group cycles into 40 equal-count bins of
-  $r^{\left(k\right)}_{290}$ and treat each bin's median activation as the
-  part the return explains: the share is $1-\operatorname{Var}\left(a-m\right)
-  /\operatorname{Var}\left(a\right)$, where $m$ is the median of a cycle's bin.
-  It is 99.5\%, 98.5\%, 97.5\%, and 99.3\% for neurons 1 to 4.} so it
+activation,\footnote{The share is $1-\sum_k\left(a^{\left(k\right)}-
+  \bar{a}^{\left(k\right)}\right)^2/\sum_k\left(a^{\left(k\right)}-\bar{a}\right)^2$,
+  where $\bar{a}^{\left(k\right)}$ is the orange line at cycle $k$'s bin and
+  $\bar{a}$ the mean over all cycles. It is 99.5\%, 98.5\%, 97.6\%, and 99.3\%
+  for neurons 1 to 4.} so it
 dominates what the neurons encode. All four are smooth
 steps in the return. Neurons 1 and 4 switch near zero: neuron 1 sharply,
 recording whether the price is above its opening value, and neuron 4
@@ -330,9 +331,10 @@ rise of about 11.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/neuron_activations.pdf}
-  \caption{Signed activation $a^{\left(k\right)}_{290,j}$ of each neuron
-    against the cumulative return $r^{\left(k\right)}_{290}$, one point per
-    cycle; lines show medians within 40 return bins.}
+  \caption{\pending{Signed activation $a^{\left(k\right)}_{290,j}$ of each neuron
+    against the cumulative return $r^{\left(k\right)}_{290}$. Points are cycles;
+    orange lines are mean activations within 40 equal-count bins of the
+    return.}}
   \label{fig:neurons}
 \end{figure}
 
@@ -369,14 +371,14 @@ are scaled rather than how cycles are ranked.
         Brownian baseline & \multicolumn{2}{c}{0.0987} \\
         \bottomrule
       \end{tabular}
-    \caption{Test Brier score of the interpreted RNN after removing neurons.}
+    \caption{\pending{Test Brier score of the interpreted RNN after removing neurons.}}
     \label{tab:ablation}
   \end{minipage}\hfill
   \begin{minipage}[b]{0.5\linewidth}
     \centering
     \includegraphics[width=\linewidth]{figures/response_curve.pdf}
-    \caption{Mean forecasts and observed share of Up outcomes at $t=290$ in 40
-      equal-count bins of the cumulative return $r^{\left(k\right)}_{290}$.}
+    \caption{\pending{Mean forecasts and observed share of Up outcomes at $t=290$ in 40
+      equal-count bins of the cumulative return $r^{\left(k\right)}_{290}$.}}
     \label{fig:response}
   \end{minipage}
 \end{figure}

@@ -1,6 +1,6 @@
 """Save bin-29 forecasts by return to ``figures/response_curve.pdf``.
 
-Print test Brier scores and mean absolute gaps across all pooled return bins.
+Print test Brier scores and mean absolute gaps across all pooled equal-count return bins.
 """
 
 from pathlib import Path
@@ -87,7 +87,7 @@ def fit_predict(train, test, outcomes):
 
 
 def plot_response(returns, rnn, brownian, outcomes):
-    """Save the pooled return response curves and print gaps across all bins.
+    """Save pooled response curves at mean returns and print gaps across all equal-count return bins.
 
     Parameters
     ----------
@@ -97,27 +97,27 @@ def plot_response(returns, rnn, brownian, outcomes):
         RNN and Brownian Up forecasts and observed Up outcomes in pooled cycle order.
     """
     returns, rnn, brownian, outcomes = (values.numpy() for values in (returns, rnn, brownian, outcomes))
-    return_bins = [
+    return_groups = [
         indices for indices in np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS)
         if indices.size
     ]
-    bin_returns = np.array([np.median(returns[indices]) for indices in return_bins])
+    group_returns = np.array([returns[indices].mean() for indices in return_groups])
     observed, recurrent, baseline = (
-        np.array([values[indices].mean() for indices in return_bins])
+        np.array([values[indices].mean() for indices in return_groups])
         for values in (outcomes, rnn, brownian)
     )
     fig, ax = plt.subplots(figsize=(3.25, 2.4), layout="constrained")
     ax.axvline(0, color="#bbbbbb", linewidth=0.5)
     xlim = (-15, 15)
     # Keep the circles at probabilities 0 and 1 fully visible.
-    visible = (bin_returns >= xlim[0]) & (bin_returns <= xlim[1])
+    visible = (group_returns >= xlim[0]) & (group_returns <= xlim[1])
     ax.plot(
-        bin_returns[visible], observed[visible], "o", color="black", markersize=3.5,
+        group_returns[visible], observed[visible], "o", color="black", markersize=3.5,
         markeredgewidth=0.65, markerfacecolor="none", label="Observed Up share",
         zorder=3, clip_on=False,
     )
-    ax.plot(bin_returns, recurrent, color="#0072B2", linewidth=1.25, label="RNN")
-    ax.plot(bin_returns, baseline, "--", color="#777777", linewidth=1.25, label="Brownian")
+    ax.plot(group_returns, recurrent, color="#0072B2", linewidth=1.25, label="RNN")
+    ax.plot(group_returns, baseline, "--", color="#777777", linewidth=1.25, label="Brownian")
     ax.grid(axis="y", color="#dddddd", linewidth=0.5)
     ax.set(xlabel="Cumulative return (bp)", ylabel="Probability of Up", xlim=xlim, ylim=(0, 1))
     ax.legend(loc="upper left", frameon=False)
@@ -129,7 +129,7 @@ def plot_response(returns, rnn, brownian, outcomes):
     brownian_gap = np.abs(baseline - observed).mean()
     rnn_gap = np.abs(recurrent - observed).mean()
     print(f"\nBin {FORECAST_BIN} response curve by cumulative return ({len(returns):,} cycles)")
-    print(f"Mean absolute gap to observed Up share (all {len(return_bins)} equal-count return bins)")
+    print(f"Mean absolute gap to observed Up share (all {len(return_groups)} equal-count return bins)")
     print(f"Brownian {brownian_gap:.4f} | RNN {rnn_gap:.4f}")
 
 
