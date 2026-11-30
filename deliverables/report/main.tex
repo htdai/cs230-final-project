@@ -368,8 +368,7 @@ reach lower validation loss than GRUs and LSTMs and vary less across seeds,
 perhaps because sequences of at most 30 ten-second bins leave little for
 gating to add. A four-neuron RNN keeps nearly all of the gain: on the test set,
 its Brier score is 6.6\% below the baseline's and its ROC-AUC is 0.942 against
-0.929. The gain comes from better probabilities rather than different
-directional calls. Interpreting this network shows how: its neurons respond
+0.929. Interpreting this network shows how: its neurons respond
 almost only to the cumulative return, but through four steps, two near the
 opening price and two at large moves, so the forecast can depend on the return
 more flexibly than through a single standardized score.
