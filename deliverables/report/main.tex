@@ -169,6 +169,7 @@ and test cycles, respectively.\footnote{The settlement price $S_t^{\left(k\right
   a close albeit imperfect proxy for $S_t^{\left(k\right)}$.}
 
 \section{Methods}
+\label{sec:methods}
 
 \paragraph{Brownian baseline.}
 I apply Brownian motion \cite{shreve2004stochastic} to Table~\ref{tab:inputs}'s
@@ -290,21 +291,28 @@ probabilities rather than different directional calls.
 
 \pending{\paragraph{Setup.}
 I interpret the selected RNN trained with the seed whose validation loss is
-the median of the 10 seeds. Its forecast is
-$\widehat{p}=\sigma\left(\sum_{j=1}^{4}w_jh_j+b\right)$, where
-$h_j\in\left[-1,1\right]$ is the $j$th neuron of the top recurrent layer. I
-multiply each activation by the sign of its weight $w_j$, so that a positive
-signed activation always pushes the forecast toward Up. I examine bin 29, the
-last forecast before the cycle ends, pooling all 16,121 cycles.
+the median of the 10 seeds. Writing the output head of
+Section~\ref{sec:methods} neuron by neuron, its forecast is
+\[
+  \widehat{p}^{\left(k\right)}_t
+  =\sigma\left(\sum_{j=1}^{4}w_jh^{\left(k\right)}_{t,j}+b\right),
+\]
+where $h^{\left(k\right)}_{t,j}\in\left[-1,1\right]$ is the $j$th neuron of the
+top recurrent layer $t$ seconds into cycle $k$. I define the signed activation
+$a^{\left(k\right)}_{t,j}=\operatorname{sign}\left(w_j\right)h^{\left(k\right)}_{t,j}$,
+so that a positive value always pushes the forecast toward Up. I examine
+$t=290$, the end of bin 29 and the last forecast before the cycle ends,
+pooling all 16,121 cycles.
 
 \paragraph{What each neuron encodes.}
-Figure~\ref{fig:neurons} plots each neuron's signed activation against the
-cumulative return. All four neurons are smooth steps in the return, but they
+Figure~\ref{fig:neurons} plots $a^{\left(k\right)}_{290,j}$ against the
+cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$.
+All four neurons are smooth steps in the return, but they
 switch at different points. Neurons 1 and 4 switch near zero, at $+1.4$ and
 $-0.6$ basis points: neuron 1 is a sharp step that mainly records whether the
 price is above its opening value, while neuron 4 rises gradually with the size
-of the move. Both correlate closely with the Brownian score, the argument of
-$\Phi$ in the baseline forecast (0.95 and 0.97), so together they re-learn the
+of the move. Both correlate closely with the argument of $\Phi$ in the
+Brownian forecast $\widehat{p}^{\left(k\right)}_{290}$ (0.95 and 0.97), so together they re-learn the
 baseline's signal. Neurons 2 and 3 switch only after a fall of 8.7 basis points
 or a rise of 11.0 basis points, and they are the only neurons that respond to
 realized volatility, with correlations of $-0.25$ and $+0.30$.
@@ -312,8 +320,9 @@ realized volatility, with correlations of $-0.25$ and $+0.30$.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/neuron_activations.pdf}
-  \caption{Signed activation of each neuron at bin 29 against the cumulative
-    return, for all cycles; lines show medians within 40 return bins.}
+  \caption{Signed activation $a^{\left(k\right)}_{290,j}$ of each neuron
+    against the cumulative return $r^{\left(k\right)}_{290}$, one point per
+    cycle; lines show medians within 40 return bins.}
   \label{fig:neurons}
 \end{figure}
 
