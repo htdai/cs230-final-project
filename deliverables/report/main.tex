@@ -239,17 +239,17 @@ total.
 
 \paragraph{Tuning results.}
 Appendix~\ref{sec:appendix} shows how training and validation loss vary with
-each hyperparameter\pending{ and summarizes each effect}. A hidden size of one
+each hyperparameter and summarizes each effect. A hidden size of one
 clearly hurts, as does a learning rate of 0.5 for the RNN and GRU; otherwise,
-validation loss changes little, often by less than \pending{its range across
-seeds}. RNNs forecast best. The lowest validation loss,
-0.3023 with a seed standard deviation of 0.0004, belongs to an RNN with hidden
+validation loss changes little, often by less than its range across
+seeds. RNNs forecast best. The lowest validation loss,
+0.3023 \pending{with a range across seeds of 0.0011}, belongs to an RNN with hidden
 size 32, four layers, inter-layer dropout 0.25, no output dropout, and
 learning rate 0.005. The best GRU and LSTM reach 0.3044 and 0.3054.
-\pending{Validation scores are worse than training scores for every model,
+Validation scores are worse than training scores for every model,
 including the Brownian baseline, which fits no parameters across cycles, so
 much of this gap reflects a harder validation period rather than
-overfitting.}
+overfitting.
 
 \paragraph{Selected model.}
 \pending{Conventionally, I would select the configuration with the lowest
@@ -260,8 +260,8 @@ Among configurations within 0.001 of the
 lowest validation loss, I choose the one with the fewest parameters: an RNN
 with hidden size 4, two layers, no dropout, and learning rate 0.1. It has 89
 parameters, about 85 times fewer than the best configuration's 7,617. Its
-validation loss of 0.3030 is only 0.0007 higher, comparable to its own seed
-standard deviation of 0.0007, and remains below the best GRU and LSTM.
+validation loss of 0.3030 is only 0.0007 higher, \pending{well within its own
+range across seeds of 0.0023,} and remains below the best GRU and LSTM.
 \pending{RNNs are also less sensitive to the seed than GRUs and LSTMs
 (Appendix~\ref{sec:appendix}), so a single seed is more representative for
 interpretation.}
