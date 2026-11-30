@@ -137,52 +137,9 @@ input data.
 
 \paragraph{Inputs and preprocessing.}
 I align Binance observations and Polymarket outcomes by cycle timestamps and
-aggregate trading activity into ten-second bins. Table~\ref{tab:inputs} describes
+aggregate trading activity into ten-second bins. \pending{Table~\ref{tab:inputs} in Appendix~\ref{sec:features}} describes
 the five input features. Trading values are measured in USDT, a
 stablecoin pegged to the US dollar.
-
-\begin{table}[ht]
-  \centering
-  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}
-      >{\raggedright\arraybackslash}X@{}}
-    \toprule
-    \textbf{Feature} & \textbf{Financial meaning and preprocessing}                      \\
-    \midrule
-    Standardized log trade count
-                     & Let $N$ be the number of executed Bitcoin trades in the bin.
-    Apply $\log\left(1+N\right)$, then standardize. The log transform
-    reduces right skewness by compressing unusually large trade counts.                  \\
-    \addlinespace[0.7em]
-    Standardized log total USDT notional
-                     & The total traded value $V$ is the sum of price $\times$ Bitcoin
-    quantity across trades in the bin. This measures the monetary size
-    of trading activity. Apply $\log\left(1+V\right)$, then standardize.                 \\
-    \addlinespace[0.7em]
-    Trade imbalance
-                     & Every trade has a buyer and a seller; the initiating side accepts
-    the other's quote. Let $V_b$ and $V_s$ be the total values
-    of buyer- and seller-initiated trades, so $V_b+V_s=V$, the total
-    notional above. Use $\frac{V_b-V_s}{V_b+V_s}$, in
-    $\left[-1,1\right]$. Positive values indicate more buyer-initiated
-    trading value. Set the feature to zero if there are no trades.                       \\
-    \addlinespace[0.7em]
-    Scaled cumulative return
-                     & In cycle $k$, $P_0^{\left(k\right)}$ is the Bitcoin price
-    on Binance at the start of the cycle and
-    $P_t^{\left(k\right)}$ the price at ten-second bin ends,
-    $t=10,20,\ldots,300$ seconds. The cumulative return
-    $r_t^{\left(k\right)}=P_t^{\left(k\right)}/P_0^{\left(k\right)}-1$
-    measures the proportional price change since opening. Divide it
-    by its training root mean square without centering.                                  \\
-    \addlinespace[0.7em]
-    Fraction remaining
-                     & Seconds from bin end to cycle end, divided by 300. This gives
-    the fraction of the five-minute cycle still remaining.                               \\
-    \bottomrule
-  \end{tabularx}
-  \caption{Five preprocessed features for each completed ten-second bin.}
-  \label{tab:inputs}
-\end{table}
 
 Only trade count, total notional, and cumulative return require estimated
 normalization parameters. I estimate these once using all training cycles
@@ -380,13 +337,24 @@ forecast can approach 0 or 1.
 \end{figure}
 
 \pending{\paragraph{Why the RNN beats the baseline.}
-Figure~\ref{fig:response} in Appendix~\ref{sec:response} compares the mean
+Figure~\ref{fig:response} compares the mean
 forecasts of the RNN and the Brownian baseline at $t=290$ with the observed
 share of Up outcomes, across values of the cumulative return. Once the price is
 a few basis points from its opening value, the Brownian baseline's forecast
 approaches 0 or 1 too quickly, whereas the RNN's forecast follows the observed
 share. Combining four steps in the return lets the RNN's forecast rise more
-gradually than the single standardized return allows.}
+gradually than the single standardized return allows. Averaged over the 40
+bins of the figure, the RNN's mean forecast is 0.013 from the observed share,
+against 0.043 for the Brownian baseline.}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figures/response_curve.pdf}
+  \caption{\pending{Mean forecasts of the RNN and the Brownian baseline, and
+      the observed share of Up outcomes, at $t=290$ within 40 equal-count bins
+      of the cumulative return $r^{\left(k\right)}_{290}$.}}
+  \label{fig:response}
+\end{figure}
 
 \section{Conclusion and Future Work}
 \pending{Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
@@ -426,6 +394,52 @@ the report and take full responsibility for its content.
 }
 
 \appendix
+\section{\pending{Input features}}
+\label{sec:features}
+
+\begin{table}[ht]
+  \centering
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}
+      >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Feature} & \textbf{Financial meaning and preprocessing}                      \\
+    \midrule
+    Standardized log trade count
+                     & Let $N$ be the number of executed Bitcoin trades in the bin.
+    Apply $\log\left(1+N\right)$, then standardize. The log transform
+    reduces right skewness by compressing unusually large trade counts.                  \\
+    \addlinespace[0.7em]
+    Standardized log total USDT notional
+                     & The total traded value $V$ is the sum of price $\times$ Bitcoin
+    quantity across trades in the bin. This measures the monetary size
+    of trading activity. Apply $\log\left(1+V\right)$, then standardize.                 \\
+    \addlinespace[0.7em]
+    Trade imbalance
+                     & Every trade has a buyer and a seller; the initiating side accepts
+    the other's quote. Let $V_b$ and $V_s$ be the total values
+    of buyer- and seller-initiated trades, so $V_b+V_s=V$, the total
+    notional above. Use $\frac{V_b-V_s}{V_b+V_s}$, in
+    $\left[-1,1\right]$. Positive values indicate more buyer-initiated
+    trading value. Set the feature to zero if there are no trades.                       \\
+    \addlinespace[0.7em]
+    Scaled cumulative return
+                     & In cycle $k$, $P_0^{\left(k\right)}$ is the Bitcoin price
+    on Binance at the start of the cycle and
+    $P_t^{\left(k\right)}$ the price at ten-second bin ends,
+    $t=10,20,\ldots,300$ seconds. The cumulative return
+    $r_t^{\left(k\right)}=P_t^{\left(k\right)}/P_0^{\left(k\right)}-1$
+    measures the proportional price change since opening. Divide it
+    by its training root mean square without centering.                                  \\
+    \addlinespace[0.7em]
+    Fraction remaining
+                     & Seconds from bin end to cycle end, divided by 300. This gives
+    the fraction of the five-minute cycle still remaining.                               \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Five preprocessed features for each completed ten-second bin.}
+  \label{tab:inputs}
+\end{table}
+
 \section{Hyperparameter tuning details}
 \label{sec:appendix}
 
@@ -501,25 +515,6 @@ almost unchanged.
   \caption{Per-bin results for the selected RNN (averaged over 10 seeds)
     and the Brownian baseline on training (top) and validation (bottom) cycles.}
   \label{fig:train-val}
-\end{figure}
-
-\section{\pending{Response curve}}
-\label{sec:response}
-
-\pending{Figure~\ref{fig:response} sorts all 16,121 cycles by their cumulative
-return $r^{\left(k\right)}_{290}$ and splits them into 40 equal-count bins. For
-each bin, it plots the mean forecasts of the RNN and the Brownian baseline at
-$t=290$ and the observed share of Up outcomes against the bin's mean
-cumulative return. Averaged over the 40 bins, the RNN's mean forecast
-is 0.013 from the observed share, against 0.043 for the Brownian baseline.}
-
-\begin{figure}[ht]
-  \centering
-  \includegraphics[width=\linewidth]{figures/response_curve.pdf}
-  \caption{\pending{Mean forecasts of the RNN and the Brownian baseline, and
-      the observed share of Up outcomes, at $t=290$ within 40 equal-count bins
-      of the cumulative return $r^{\left(k\right)}_{290}$.}}
-  \label{fig:response}
 \end{figure}
 
 \end{document}
