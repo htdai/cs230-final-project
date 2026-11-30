@@ -2,7 +2,9 @@
 
 Plot signed activations against cumulative return for all cycles. Print the
 readout, response statistics, and correlations before and after subtracting
-the return-bin median activation.
+the return-bin median activation. Near the open, compare neuron 1, outcomes,
+and saved forecasts across forecast-bin log-notional quartiles, with separate
+quartiles within each realized-volatility tercile.
 """
 
 from pathlib import Path
@@ -87,6 +89,65 @@ def plot_responses(returns, signed_activations, weights, bin_returns, bin_activa
     plt.close(fig)
 
 
+def print_notional_comparison(returns, volatility, log_notional, residual, activation, outcomes_and_forecasts):
+    """Print neuron 1's residual correlation and log-notional quartile comparisons.
+
+    Parameters
+    ----------
+    returns : numpy.ndarray
+        Cumulative return at the forecast bin in basis points for each cycle.
+    volatility : numpy.ndarray
+        Realized volatility through the forecast bin for each cycle.
+    log_notional : numpy.ndarray
+        Standardized log total USDT notional at the forecast bin for each cycle.
+    residual : numpy.ndarray
+        Neuron 1's signed activation minus its return-bin median.
+    activation : numpy.ndarray
+        Neuron 1's signed activation at the forecast bin for each cycle.
+    outcomes_and_forecasts : numpy.ndarray
+        Up outcomes and saved RNN and Brownian Up probabilities in three columns.
+    """
+    print(f"\nBin {FORECAST_BIN} trading near the open (standardized log total USDT notional)")
+    print("Log-notional quartiles are computed within each window and within each volatility tercile.")
+    windows = (
+        ("Just above the open (0 < r ≤ 5 bp)", 0, 5),
+        ("Just below the open (−5 < r ≤ 0 bp)", -5, 0),
+    )
+    for label, lower, upper in windows:
+        window = np.flatnonzero((returns > lower) & (returns <= upper))
+        window_residual, window_notional = residual[window], log_notional[window]
+        correlation = "n/a"
+        if window.size and np.ptp(window_residual) > 0 and np.ptp(window_notional) > 0:
+            correlation = f"{np.corrcoef(window_residual, window_notional)[0, 1]:+.3f}"
+        print(f"\n{label}")
+        print(f"Cycles = {window.size:,} | Pearson r(neuron 1 return residual, log notional) = {correlation}")
+        if not window.size:
+            continue
+
+        vol_cutoffs = np.quantile(volatility[window], (1 / 3, 2 / 3))
+        terciles = np.digitize(volatility[window], vol_cutoffs, right=True)
+        strata = [("All", window)] + [
+            (name, window[terciles == tercile]) for tercile, name in enumerate(("Low", "Middle", "High"))
+        ]
+        print(
+            f"{'Volatility':<10} {'Notional':<15} {'n':>6} {'Up share':>8}"
+            f" {'RNN':>7} {'Brownian':>9} {'Median signed activation':>24}"
+        )
+        for stratum, indices in strata:
+            if not indices.size:
+                continue
+            values = log_notional[indices]
+            low, high = np.quantile(values, (0.25, 0.75))
+            for group, mask in (("Top quartile", values >= high), ("Bottom quartile", values <= low)):
+                members = indices[mask]
+                up, rnn, brownian = outcomes_and_forecasts[members].mean(axis=0)
+                median = f" {np.median(activation[members]):+24.3f}" if stratum == "All" else ""
+                print(
+                    f"{stratum:<10} {group:<15} {members.size:6,} {up:8.3f}"
+                    f" {rnn:7.3f} {brownian:9.3f}{median}"
+                )
+
+
 @torch.no_grad()
 def main():
     """Print response and return-adjusted statistics, then save the bin-29 figure."""
@@ -100,7 +161,8 @@ def main():
     print("Readout weights (neuron order) = " + ", ".join(f"{weight:+.6f}" for weight in weights))
     print(f"Readout bias = {model.output.bias.item():+.6f}")
 
-    X = torch.cat([results["batches"][split]["X"] for split in ("train", "val", "test")])
+    splits = ("train", "val", "test")
+    X = torch.cat([results["batches"][split]["X"] for split in splits])
     hidden, _ = model.recurrent(X)
     signed_activations = (weights.sign() * hidden[:, FORECAST_BIN - 1]).numpy()
     return_history = X[:, :FORECAST_BIN, 3] * (results["scaling"]["return_rms"] * 1e4)
@@ -159,6 +221,18 @@ def main():
     ):
         pairs = (f"{raw:+.3f} / {residual:+.3f}" for raw, residual in zip(raw_row, residual_row))
         print(f"{neuron:<6} {r2:6.3f}" + "".join(f" {pair:>21}" for pair in pairs))
+
+    outcomes = torch.cat([results["batches"][split]["y"] for split in splits]).numpy()
+    forecast_column = FORECAST_BIN - 24  # Saved forecasts start at bin 24.
+    saved_forecasts = results["forecasts"]
+    rnn_forecasts, brownian_forecasts = (
+        torch.cat([saved_forecasts[key][split][:, forecast_column] for split in splits]).numpy()
+        for key in ((*config, seed), ("brownian",))
+    )
+    print_notional_comparison(
+        returns, volatility, forecast_inputs[:, 1], residuals[:, 0], signed_activations[:, 0],
+        np.column_stack((outcomes, rnn_forecasts, brownian_forecasts)),
+    )
 
     output_dir = Path(__file__).resolve().parent / "figures"
     output_dir.mkdir(mode=0o700, exist_ok=True)
