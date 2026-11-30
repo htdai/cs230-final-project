@@ -19,6 +19,10 @@
 \newcommand{\placeholder}[1]{\textcolor{gray}{#1}}
 % Red text marks changes awaiting review; unwrap once approved.
 \newcommand{\pending}[1]{\leavevmode{\color{red}#1}}
+% Caption a table inside a figure float, e.g. to set it beside a plot.
+\makeatletter
+\newcommand{\tablecaption}{\def\@captype{table}}
+\makeatother
 \newcommand{\pagelimit}{5}
 % Match the proposal's course notice without modifying the supplied style file.
 \makeatletter
@@ -321,20 +325,6 @@ closely with the argument of $\Phi$ in the Brownian forecast (0.95 and 0.97),
 so together they re-learn the baseline's signal. Neurons 2 and 3 switch only
 after a fall of 8.7 or a rise of 11.0 basis points.
 
-\paragraph{Heavy trading just above the open.}
-The small part the return leaves unexplained has one clear pattern, consistent
-with settlement manipulation. Holders of the Down contract, and sellers of Up,
-profit if the price ends below its opening value, so when it is just above,
-they have an incentive to sell heavily on Binance before settlement
-\cite{dai2026settlement}. Neuron 1 reacts accordingly: among the cycles 0 to 5
-basis points above the open at $t=290$, its unexplained part correlates at
-$-0.68$ with the bin's standardized log notional from Table~\ref{tab:inputs}.
-Outcomes show the same pattern. Within each tercile of realized volatility,
-cycles in the top quartile of this notional settle Up 7--11 percentage points
-less often than those in the bottom quartile. The RNN's forecasts are 6--7
-points lower for them, while the Brownian forecasts differ by at most 3 points.
-Just below the open, heavy trading has no consistent effect on outcomes.
-
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/neuron_activations.pdf}
@@ -359,24 +349,52 @@ baseline. ROC-AUC stays
 between 0.940 and 0.942 in every case, so the ablations change how probabilities
 are scaled rather than how cycles are ranked.
 
-\begin{table}[ht]
+\begin{figure}[ht]
   \centering
-  \begin{tabular}{@{}lcc@{}}
-    \toprule
-    \textbf{Neurons removed} & \textbf{Frozen} & \textbf{Re-fitted} \\
-    \midrule
-    None (full model) & 0.0920 & 0.0921 \\
-    2 and 3 & 0.0952 & 0.0926 \\
-    1 and 4 & 0.1650 & 0.1398 \\
-    All but 1 & 0.1154 & 0.1012 \\
-    All but 4 & 0.1387 & 0.1109 \\
-    \midrule
-    Brownian baseline & \multicolumn{2}{c}{0.0987} \\
-    \bottomrule
-  \end{tabular}
-  \caption{Test Brier score of the interpreted RNN after removing neurons.}
-  \label{tab:ablation}
-\end{table}}
+  \begin{minipage}[b]{0.46\linewidth}
+    \centering
+    \tablecaption
+    \begin{tabular}{@{}lcc@{}}
+        \toprule
+        \textbf{Neurons removed} & \textbf{Frozen} & \textbf{Re-fitted} \\
+        \midrule
+        None (full model) & 0.0920 & 0.0921 \\
+        2 and 3 & 0.0952 & 0.0926 \\
+        1 and 4 & 0.1650 & 0.1398 \\
+        All but 1 & 0.1154 & 0.1012 \\
+        All but 4 & 0.1387 & 0.1109 \\
+        \midrule
+        Brownian baseline & \multicolumn{2}{c}{0.0987} \\
+        \bottomrule
+      \end{tabular}
+    \caption{Test Brier score of the interpreted RNN after removing neurons.}
+    \label{tab:ablation}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.5\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/response_curve.pdf}
+    \caption{Mean forecasts and observed share of Up outcomes at $t=290$ in 40
+      equal-count bins of the cumulative return $r^{\left(k\right)}_{290}$.}
+    \label{fig:response}
+  \end{minipage}
+\end{figure}
+
+\paragraph{Why the RNN beats the baseline.}
+Since the return dominates every neuron, I test whether the RNN's advantage
+comes from new information or from a better response to the same inputs. For
+each of bins 24 through 29, I fit simple logistic regressions on training
+cycles. The first is a flexible function of the baseline's own inputs: the
+cumulative return, realized volatility, and the argument $z$ of $\Phi$ in the
+Brownian forecast. The others also include the shape of the path or the
+trading features. On the test set, the first already matches the RNN, with a
+mean Brier score of 0.1034 against 0.1099 for the baseline; adding the path's
+shape or the trading features does not help (0.1033 and 0.1037). The RNN thus
+learns a better response curve to the same inputs. Figure~\ref{fig:response}
+shows it at $t=290$: as the price moves a few basis points from its opening
+value, the Brownian forecast approaches 0 or 1 too quickly, whereas the RNN
+follows the observed share of Up outcomes. Averaged over the 40 bins, the
+RNN is 0.013 from the observed share, against 0.043 for the baseline.
+}
 
 \section{Conclusion and Future Work}
 \placeholder{Summarize the report, identify the highest-performing models and
