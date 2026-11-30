@@ -108,7 +108,8 @@ class BrownianBaseline(nn.Module):
         final_std = (increment_var * remaining_bins).sqrt()  # Shape (B, T)
 
         # At cycle end or with zero diffusion, final_std is 0. Clamping it to the
-        # smallest positive float makes z +/-inf or 0, so ndtr returns exactly
-        # 1, 0, or 0.5 for a positive, negative, or zero projected return.
+        # smallest positive float makes z very large in magnitude or exactly 0,
+        # so ndtr returns exactly 1, 0, or 0.5 for a positive, negative, or zero
+        # projected return.
         z = final_mean / final_std.clamp_min(torch.finfo(X.dtype).tiny)  # Shape (B, T)
         return torch.special.ndtr(z)  # Shape (B, T)
