@@ -233,10 +233,9 @@ $\left\{1,2,4,8,16,32\right\}$, number of layers $\left\{1,2,4,8\right\}$,
 inter-layer dropout $\left\{0,0.25,0.5\right\}$ (with two or more layers),
 output dropout $\left\{0,0.25,0.5\right\}$, and learning rate
 $\left\{0.001,0.005,0.01,0.05,0.1,0.5\right\}$. This gives 1,080
-configurations per architecture. Each was trained with 10 initialization and
-dropout seeds, for 32,400 models in total. I select the configuration with the
-lowest validation loss averaged over seeds; the test set is used only for the
-final comparison.
+configurations per architecture. Each was trained with \pending{10 seeds, each
+setting both the initialization and the dropout masks,} for 32,400 models in
+total.
 
 \paragraph{Tuning results.}
 Appendix~\ref{sec:appendix} shows how training and validation loss vary with
@@ -252,14 +251,18 @@ parameters across cycles, shows a similar gap. The validation period is simply
 harder to forecast.
 
 \paragraph{Selected model.}
-Because Section~\ref{sec:interpretability} examines what the model has
-learned, I select the simplest model that forecasts about as well as the best
-one, rather than the best one itself. Among configurations within 0.001 of the
+\pending{Conventionally, I would select the configuration with the lowest
+validation loss averaged over seeds. Because
+Section~\ref{sec:interpretability} examines what the model has learned, I
+instead select the simplest model that forecasts about as well as that one.}
+Among configurations within 0.001 of the
 lowest validation loss, I choose the one with the fewest parameters: an RNN
 with hidden size 4, two layers, no dropout, and learning rate 0.1. It has 89
 parameters, about 85 times fewer than the best configuration's 7,617. Its
 validation loss of 0.3030 is only 0.0007 higher, comparable to its own seed
-standard deviation of 0.0007, and remains below the best GRU and LSTM. On the
+standard deviation of 0.0007, and remains below the best GRU and LSTM.
+\pending{The test set plays no role in this choice and is used only for
+evaluation.} On the
 test set, the two RNNs are practically indistinguishable, with Brier scores of
 0.0922 and 0.0921.
 
