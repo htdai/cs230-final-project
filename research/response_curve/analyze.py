@@ -45,13 +45,12 @@ def plot_response(returns, rnn, brownian, outcomes):
         np.array([values[indices].mean() for indices in return_groups])
         for values in (outcomes, rnn, brownian)
     )
-    fig, ax = plt.subplots(figsize=(3.25, 2.4), layout="constrained")
+    fig, ax = plt.subplots(figsize=(6.5, 2.6), layout="constrained")
     ax.axvline(0, color="#bbbbbb", linewidth=0.5)
-    xlim = (-15, 15)
-    # Keep the circles at probabilities 0 and 1 fully visible.
-    visible = (group_returns >= xlim[0]) & (group_returns <= xlim[1])
+    # Show every bin; the extreme bin means lie within ±50 bp, as in the neuron figure.
+    xlim = (-50, 50)
     ax.plot(
-        group_returns[visible], observed[visible], "o", color="black", markersize=3.5,
+        group_returns, observed, "o", color="black", markersize=3.5,
         markeredgewidth=0.65, markerfacecolor="none", label="Observed Up share",
         zorder=3, clip_on=False,
     )
