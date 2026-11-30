@@ -258,7 +258,10 @@ Section~\ref{sec:interpretability}, however, I select the simplest model that
 forecasts about as well.}
 Among configurations within 0.001 of the
 lowest validation loss, I choose the one with the fewest parameters: an RNN
-with hidden size 4, two layers, no dropout, and learning rate 0.1. It has 89
+with hidden size 4, two layers, no dropout, and learning rate 0.1.
+\pending{Hidden size and depth determine the number of parameters; for this
+size, no dropout and a learning rate of 0.1 give the lowest validation loss,
+and no other configuration of this size is within the tolerance.} It has 89
 parameters, about 85 times fewer than the best configuration's 7,617. Its
 validation loss of 0.3030 is only 0.0007 higher, \pending{well within its own
 range across seeds of 0.0023,} and remains below the best GRU and LSTM.
