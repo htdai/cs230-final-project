@@ -380,17 +380,13 @@ forecast can approach 0 or 1.
 \end{figure}
 
 \pending{\paragraph{Why the RNN beats the baseline.}
-Since the return dominates every neuron, I test whether the RNN's advantage
-comes from new information or from a better response to the same inputs. For
-each of bins 24 through 29, I fit a flexible logistic regression on training
-cycles using only the baseline's inputs: the cumulative return, realized
-volatility, and the argument of $\Phi$. On the test set it matches the RNN,
-with a mean Brier score of 0.1034 against 0.1099 for the baseline, and adding
-the path's shape or the trading features does not help. The RNN thus learns a
-better response to the same inputs: as the price moves a few basis points from
-its opening value, the Brownian forecast approaches 0 or 1 too quickly,
-whereas the RNN follows the observed share of Up outcomes
-(Appendix~\ref{sec:response}).}
+Figure~\ref{fig:response} in Appendix~\ref{sec:response} compares the mean
+forecasts of the RNN and the Brownian baseline at $t=290$ with the observed
+share of Up outcomes, across values of the cumulative return. Once the price is
+a few basis points from its opening value, the Brownian baseline's forecast
+approaches 0 or 1 too quickly, whereas the RNN's forecast follows the observed
+share. Combining four steps in the return lets the RNN's forecast rise more
+gradually than the single standardized return allows.}
 
 \section{Conclusion and Future Work}
 \pending{Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
@@ -510,16 +506,26 @@ almost unchanged.
 \section{\pending{Response curve}}
 \label{sec:response}
 
-\pending{Figure~\ref{fig:response} compares the mean forecasts of the RNN and
-the Brownian baseline with the observed share of Up outcomes at $t=290$,
-pooling all cycles. Averaged over the 40 bins, the RNN is 0.013 from the
-observed share, against 0.043 for the baseline.}
+\pending{Figure~\ref{fig:response} shows, at $t=290$, the mean forecasts of
+the RNN and the Brownian baseline and the observed share of Up outcomes within
+40 equal-count bins of the cumulative return $r^{\left(k\right)}_{290}$,
+pooling all 16,121 cycles. Averaged over the 40 bins, the RNN's mean forecast
+is 0.013 from the observed share, against 0.043 for the Brownian baseline.
+
+The RNN's advantage needs no inputs beyond those of the Brownian baseline. For
+each of bins 24 through 29, I fit a flexible logistic regression on training
+cycles using only the baseline's inputs: the cumulative return, realized
+volatility, and the argument of $\Phi$. Averaged over these bins, it reaches
+the RNN's test Brier score of 0.1034, against 0.1099 for the Brownian
+baseline, and adding the shape of the path or the trading features does not
+improve it.}
 
 \begin{figure}[ht]
   \centering
   \includegraphics[width=0.6\linewidth]{figures/response_curve.pdf}
-  \caption{\pending{Mean forecasts and observed share of Up outcomes at $t=290$
-      in 40 equal-count bins of the cumulative return $r^{\left(k\right)}_{290}$.}}
+  \caption{\pending{Mean forecasts of the RNN and the Brownian baseline, and
+      the observed share of Up outcomes, at $t=290$ within 40 equal-count bins
+      of the cumulative return $r^{\left(k\right)}_{290}$.}}
   \label{fig:response}
 \end{figure}
 
