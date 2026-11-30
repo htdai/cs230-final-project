@@ -261,6 +261,9 @@ with hidden size 4, two layers, no dropout, and learning rate 0.1. It has 89
 parameters, about 85 times fewer than the best configuration's 7,617. Its
 validation loss of 0.3030 is only 0.0007 higher, comparable to its own seed
 standard deviation of 0.0007, and remains below the best GRU and LSTM.
+\pending{Well-tuned RNNs also vary least across seeds
+(Appendix~\ref{sec:appendix}), so a single seed is more representative for
+interpretation.}
 \pending{The test set plays no role in this choice and is used only for
 evaluation.} On the
 test set, the two RNNs are practically indistinguishable, with Brier scores of
@@ -320,7 +323,8 @@ the report and take full responsibility for its content.
 Figure~\ref{fig:hyperparameters} shows, for each architecture and each value
 of one hyperparameter, the configuration with the lowest validation loss
 among all configurations with that value, so the other hyperparameters are
-re-tuned at every point. Losses are averaged over cycles, the seven forecast
+re-tuned at every point. \pending{The training curve shows the training loss of
+the same configuration; it is not re-tuned separately.} Losses are averaged over cycles, the seven forecast
 bins, and 10 seeds; error bars \pending{span the minimum and maximum across
 seeds. Each validation curve therefore bottoms out at the architecture's best
 configuration overall. Training and validation losses have separate axes
@@ -331,6 +335,11 @@ between hyperparameter values.}
 \pending{Table~\ref{tab:hyperparameters} summarizes the effect of each
 hyperparameter.} Training and validation losses usually move together, so the
 grid shows little sign of overfitting.
+\pending{Among well-tuned configurations, RNNs vary least across seeds: for the
+configurations in Figure~\ref{fig:hyperparameters}, the median range of
+validation loss across seeds is 0.0026 for the RNN, against 0.0046 for the GRU
+and 0.0063 for the LSTM. This does not hold across the whole grid, where poorly
+tuned RNNs, such as deep ones with high learning rates, are often unstable.}
 
 \begin{table}[ht]
   \centering
