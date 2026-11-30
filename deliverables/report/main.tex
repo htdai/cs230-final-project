@@ -254,24 +254,16 @@ overfitting.
 \paragraph{Selected model.}
 \pending{Conventionally, I would select the configuration with the lowest
 validation loss averaged over seeds. To aid interpretability in
-Section~\ref{sec:interpretability}, however, I select the simplest model that
-forecasts about as well.}
-Among configurations within 0.001 of the
-lowest validation loss, I choose the one with the fewest parameters: an RNN
-with hidden size 4, two layers, no dropout, and learning rate 0.1.
-\pending{Hidden size and depth determine the number of parameters; for this
-size, no dropout and a learning rate of 0.1 give the lowest validation loss,
-and no other configuration of this size is within the tolerance.} It has 89
-parameters, about 85 times fewer than the best configuration's 7,617. Its
-validation loss of 0.3030 is only 0.0007 higher, \pending{well within its own
-range across seeds of 0.0023,} and remains below the best GRU and LSTM.
-\pending{RNNs are also less sensitive to the seed than GRUs and LSTMs
-(Appendix~\ref{sec:appendix}), so a single seed is more representative for
-interpretation.}
-\pending{The test set plays no role in this choice and is used only for
-evaluation.} On the
-test set, the two RNNs are practically indistinguishable, with Brier scores of
-0.0922 and 0.0921.
+Section~\ref{sec:interpretability}, however, I select the configuration with
+the fewest parameters among those within 0.001 of that loss: an RNN with hidden
+size 4 and two layers, which at this size performs best with no dropout and a
+learning rate of 0.1. With 89 parameters, it is about 85 times smaller than the
+best configuration, yet its validation loss of 0.3030 is only 0.0007 higher,
+well within its range across seeds of 0.0023, and below the best GRU and LSTM.
+RNNs are also less sensitive to the seed (Appendix~\ref{sec:appendix}), so a
+single seed is more representative for interpretation. On the test set, used
+only for evaluation, the two RNNs have nearly identical Brier scores of 0.0922
+and 0.0921.}
 
 \paragraph{Comparison with the Brownian baseline.}
 Figure~\ref{fig:comparison} reports both models by bin. Forecasts improve as
