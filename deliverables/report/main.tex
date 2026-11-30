@@ -310,15 +310,15 @@ pooling all 16,121 training, validation, and test cycles.
 
 \pending{\paragraph{What each neuron encodes.}
 Figure~\ref{fig:neurons} plots $a^{\left(k\right)}_{290,j}$ against the
-cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$;
-the orange line is the mean activation within 40 equal-count bins of the
-return. For every neuron, the points lie close to a single curve: cycles with the same
+cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$.
+For every neuron, the points lie close to a single curve: cycles with the same
 return have nearly the same activation, whatever their other features. The
 return accounts for at least 97\% of the variance of each neuron's
 activation,\footnote{The share is $1-\sum_k\left(a^{\left(k\right)}-
   \bar{a}^{\left(k\right)}\right)^2/\sum_k\left(a^{\left(k\right)}-\bar{a}\right)^2$,
-  where $\bar{a}^{\left(k\right)}$ is the orange line at cycle $k$'s bin and
-  $\bar{a}$ the mean over all cycles. It is 99.5\%, 98.5\%, 97.6\%, and 99.3\%
+  where $\bar{a}^{\left(k\right)}$ is the mean activation in cycle $k$'s bin,
+  among 40 equal-count bins of the return, and $\bar{a}$ the mean over all
+  cycles. It is 99.5\%, 98.5\%, 97.6\%, and 99.3\%
   for neurons 1 to 4.} so it
 dominates what the neurons encode. All four are smooth
 steps in the return. Neurons 1 and 4 switch near zero: neuron 1 sharply,
@@ -331,10 +331,10 @@ rise of about 11.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/neuron_activations.pdf}
-  \caption{\pending{Signed activation $a^{\left(k\right)}_{290,j}$ of each neuron
+  \caption{Signed activation $a^{\left(k\right)}_{290,j}$ of each neuron
     against the cumulative return $r^{\left(k\right)}_{290}$. Points are cycles;
     orange lines are mean activations within 40 equal-count bins of the
-    return.}}
+    return.}
   \label{fig:neurons}
 \end{figure}
 
