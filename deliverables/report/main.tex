@@ -34,7 +34,7 @@
 \maketitle
 
 \begin{abstract}
-\pending{Polymarket's five-minute Bitcoin Up/Down markets pay \$1 if
+Polymarket's five-minute Bitcoin Up/Down markets pay \$1 if
   Bitcoin's price ends a five-minute cycle at least as high as it started. I
   study whether recurrent neural networks can forecast this outcome better
   than a Brownian motion baseline during the final minute of each cycle, using
@@ -50,7 +50,7 @@
   baseline's normal distribution with a fat-tailed Student-$t$ distribution
   recovers only about half of the RNN's gain, so the network learns more than
   fat tails: combining several steps lets it shape its response to the return
-  more flexibly than any single fitted distribution.}
+  more flexibly than any single fitted distribution.
 \end{abstract}
 
 \section{Introduction}
@@ -364,8 +364,7 @@ separately from its response to large moves.
 
 \section{\pending{Conclusion, Future Work and Code}}
 \pending{Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
-than a Brownian motion baseline in every bin of the final minute, and plain
-RNNs outperform GRUs and LSTMs. A four-neuron RNN keeps nearly all of the gain, lowering the
+than a Brownian motion baseline in every bin of the final minute. A four-neuron RNN keeps nearly all of the gain, lowering the
 test Brier score by 6.6\%. Its neurons respond almost only to the cumulative
 return, through two steps near the opening price and two at large moves. A
 Student-$t$ version of the baseline recovers only about half of this gain,
