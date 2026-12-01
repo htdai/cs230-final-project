@@ -367,14 +367,13 @@ separately from its response to large moves.
 than a Brownian motion baseline in every bin of the final minute. A four-neuron RNN keeps nearly all of the gain, lowering the
 test Brier score by 6.6\%. Its neurons respond almost only to the cumulative
 return, through two steps near the opening price and two at large moves. A
-Student-$t$ version of the baseline recovers only about half of this gain,
-which points to the RNN's flexibility of shape rather than fat tails alone.
+Student-$t$ version of the baseline, with fat tails, recovers only about half
+of this gain, so the RNN learns more than fat tails.
 
-With more time, I would extend the data beyond two months, test
-profitability against Polymarket's contract prices after trading costs, test
-whether flexibility of shape explains the RNN's advantage
-over the Student-$t$ baseline, and apply the approach to other assets and
-horizons.}
+Future work could extend the data beyond two months, test profitability
+against Polymarket's contract prices after trading costs, test whether
+flexibility of shape explains the RNN's advantage over the Student-$t$
+baseline, and apply the approach to other assets and horizons.}
 
 \pending{Code is available at
 \url{https://github.com/htdai/cs230-final-project}.}
