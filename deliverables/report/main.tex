@@ -46,9 +46,11 @@
   0.929 to 0.942, while making the same Up or Down call for 98\% of forecasts.
   Its four neurons are smooth steps in the cumulative return: two near zero
   mark whether and how far the price has moved from its opening value, and two
-  flag large moves after which the outcome is nearly settled. The network thus
-  combines several thresholds in the return, a richer response than the single
-  standardized return that drives the Brownian forecast.}
+  flag large moves after which the outcome is nearly settled. Replacing the
+  baseline's normal distribution with a fat-tailed Student-$t$ distribution
+  recovers only about half of the RNN's gain, so the network learns more than
+  fat tails: combining several steps lets it shape its response to the return
+  more flexibly than these distributions of the standardized return.}
 \end{abstract}
 
 \section{Introduction}
@@ -214,8 +216,8 @@ later observations from entering an earlier forecast. I apply dropout between st
 recurrent layers and separately before the output head.
 
 \paragraph{Training and evaluation.}
-\pending{I train every model with} full-batch Adam \cite{kingma2015adam}
-\pending{on the} binary cross-entropy loss averaged over cycles and the seven forecast bins.
+I train every model with full-batch Adam \cite{kingma2015adam}
+on the binary cross-entropy loss averaged over cycles and the seven forecast bins.
 Early stopping restores
 the checkpoint with the lowest validation loss after 100 updates
 without improvement. The Brier score is the primary evaluation metric,
@@ -352,38 +354,35 @@ separately from its response to large moves.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/response_curve.pdf}
-  \caption{\pending{Mean forecasts of the RNN and of one baseline per panel,
+  \caption{Mean forecasts of the RNN and of one baseline per panel,
       and the observed share of Up outcomes, at $t=290$ within 40 equal-count
       bins of the cumulative return $r^{\left(k\right)}_{290}$. Bins beyond
       $\pm12$ basis points, where all forecasts and observed shares are near 0
-      or 1, are not shown.}}
+      or 1, are not shown.}
   \label{fig:response}
 \end{figure}
 
 \section{Conclusion and Future Work}
 \pending{Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
-than a Brownian motion baseline in every bin of the final minute. Plain RNNs
-reach lower validation loss than GRUs and LSTMs and vary less across seeds,
-perhaps because sequences of at most 30 ten-second bins leave little for
-gating to add. A four-neuron RNN keeps nearly all of the gain: on the test set,
-its Brier score is 6.6\% below the baseline's and its ROC-AUC is 0.942 against
-0.929. Interpreting this network shows how: its neurons respond
-almost only to the cumulative return, but through four steps, two near the
-opening price and two at large moves, so the forecast can depend on the return
-more flexibly than through a single standardized score.
+than a Brownian motion baseline in every bin of the final minute, and plain
+RNNs do so with lower validation loss and less variation across seeds than
+GRUs and LSTMs. A four-neuron RNN keeps nearly all of the gain, lowering the
+test Brier score by 6.6\%. Its neurons respond almost only to the cumulative
+return, through two steps near the opening price and two at large moves. A
+Student-$t$ version of the baseline recovers only about half of this gain,
+which points to the RNN's flexibility of shape rather than fat tails alone.
 
-With more time, I would extend the data beyond two months to test whether these
-patterns persist across market conditions, and compare the forecasts with
-Polymarket's own contract prices to ask whether they would be profitable after
-trading costs. I would also test whether this flexibility of shape explains the RNN's
-advantage over the Student-$t$ baseline, and apply the approach to other
-assets and horizons.}
+With more time, I would extend the data beyond two months, compare the
+forecasts with Polymarket's contract prices to test profitability after
+trading costs, test whether flexibility of shape explains the RNN's advantage
+over the Student-$t$ baseline, and apply the approach to other assets and
+horizons.}
 
 \section*{Contributions}
 I am the sole author and completed all parts of this project.
 
 \section*{AI Disclosure}
-I used Codex and Claude Code to assist with literature review, code
+I used \pending{Claude Code and Codex} to assist with literature review, code
 implementation and checks, and editing and formatting this report. I reviewed
 the report and take full responsibility for its content.
 
