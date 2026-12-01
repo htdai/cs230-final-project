@@ -73,6 +73,29 @@ def print_comparison(scores, model, cycle_counts):
             print(f"Test Brier reduction from bin-averaged scores {test_reduction:.1%}")
 
 
+def count_seed_bin_losses(recurrent, brownian):
+    """Count split, bin and seed cases where the RNN fails to beat Brownian.
+
+    Parameters
+    ----------
+    recurrent : polars.DataFrame
+        Saved forecast scores for the selected configuration, with a row
+        per split, zero-based bin, and seed.
+    brownian : polars.DataFrame
+        Saved Brownian scores, with a row per split and zero-based bin.
+
+    Returns
+    -------
+    tuple of int
+        Cases where the recurrent Brier score is at least Brownian's, and
+        all cases.
+    """
+    paired = recurrent.join(
+        brownian.select("split", "bin_index", base="brier"), on=("split", "bin_index")
+    )
+    return paired.filter(pl.col("brier") >= pl.col("base")).height, paired.height
+
+
 def test_call_agreement(forecasts, config, seeds):
     """Compare the recurrent and Brownian Up/Down calls on the test set.
 
@@ -186,6 +209,8 @@ def main():
         .agg(pl.col("brier").mean())["brier"]
     )
     print(f"{model.upper()} test Brier across seeds {test_brier.min():.4f}–{test_brier.max():.4f}")
+    losses, cases = count_seed_bin_losses(recurrent, metrics.filter(pl.col("model") == "brownian"))
+    print(f"{model.upper()} Brier at least Brownian's in {losses} of {cases} split, bin and seed cases")
     agreement = test_call_agreement(forecasts, config, selected_training["seed"])
     print(f"Test Up/Down call agreement {agreement:.1%}")
     del forecasts, results

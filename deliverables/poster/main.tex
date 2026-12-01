@@ -275,6 +275,10 @@
     Likely reason: one Student-$t$ parameter sets the shape at every
     return, while the RNN's four steps \rnn{treat small and large moves
     separately.}
+
+    \textbf{As expected,} a learned model beats a Gaussian baseline on
+    calibration, not on Up/Down calls. \textbf{Less expected:} fat tails
+    are only half the story.
   \end{block}
 
 \end{column}
