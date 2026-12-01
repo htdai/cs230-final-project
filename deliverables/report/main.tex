@@ -32,11 +32,11 @@
 \maketitle
 
 \begin{abstract}
-\pending{Up contracts in} Polymarket's five-minute Bitcoin Up/Down markets pay \$1 if
+Up contracts in Polymarket's five-minute Bitcoin Up/Down markets pay \$1 if
   Bitcoin's price ends a five-minute cycle at least as high as it started. I
   study whether recurrent neural networks can forecast this outcome better
   than a Brownian motion baseline during the final minute of each cycle, using
-  ten-second Binance price and trading data observed so far \pending{in the cycle}. After training
+  ten-second Binance price and trading data observed so far in the cycle. After training
   32,400 RNN, GRU, and LSTM models across a hyperparameter grid and 10 seeds, I
   select a two-layer RNN with four hidden units per layer that has
   about 85 times fewer parameters than the best configuration yet nearly
@@ -44,7 +44,7 @@
   the Brier score by 6.6\% relative to the baseline and raises ROC-AUC from
   0.929 to 0.942.
   The four neurons of its top layer are smooth steps in the cumulative return: two near zero
-  mark whether the price is above its opening value \pending{and by how much}, and two
+  mark whether the price is above its opening value and by how much, and two
   flag large moves after which the outcome is nearly settled. Replacing the
   baseline's normal distribution with a fat-tailed Student-$t$ distribution
   recovers only about half of the RNN's gain, so the network learns more than
@@ -103,7 +103,7 @@ horizon, Sirignano and Cont train LSTM-based models on tick-level
 order-book data and find that one model pooled across stocks predicts the
 direction of the next price move better than stock-specific models
 \cite{sirignano2019universal}. I instead forecast whether the price ends a
-five-minute cycle \pending{at least as high as} its opening value, from ten-second summaries of
+five-minute cycle at least as high as its opening value, from ten-second summaries of
 returns and trading activity rather than the full order book.
 
 \paragraph{Simple baselines.}
@@ -165,8 +165,8 @@ Bin 30 provides a sanity check of model performance with the full cycle
 observed. At this point, Binance's final price direction matches Polymarket's
 official outcome in 97.19\%, 97.24\%, and 96.84\% of training, validation,
 and test cycles, respectively.\footnote{The price $S_t^{\left(k\right)}$
-  in Section~\ref{sec:introduction} comes from Chainlink's BTC/USD stream~\cite{polymarket2026rules}, which \pending{draws on
-  several providers of exchange order-book data}~\cite{chainlink2026sources}.
+  in Section~\ref{sec:introduction} comes from Chainlink's BTC/USD stream~\cite{polymarket2026rules}, which draws on
+  several providers of exchange order-book data~\cite{chainlink2026sources}.
   In 2026 Q1, Binance led centralized exchanges in spot trading volume~\cite{coingecko2026q1}; it has also been identified as a leading venue
   for Bitcoin price discovery~\cite{cosenza2025price}.
   Its price $P_t^{\left(k\right)}$ provides
@@ -208,10 +208,10 @@ as a neutral fallback.
 \paragraph{Recurrent models.}
 I implemented an RNN, a GRU, and an LSTM
 \cite{goodfellow2016deep,cho2014learning,hochreiter1997lstm} in PyTorch~\cite{paszke2019pytorch}.
-All \pending{three} process the bins in order and share a sigmoid output head across time:
+All three process the bins in order and share a sigmoid output head across time:
 $\widehat{p}^{\left(k\right)}_t
   =\operatorname{sigmoid}\left(w^\top h^{\left(k\right)}_t+b\right)$,
-where $h^{\left(k\right)}_t$ is the \pending{top-layer} hidden state at $t$ seconds into the cycle.
+where $h^{\left(k\right)}_t$ is the top-layer hidden state at $t$ seconds into the cycle.
 Hidden states start at zero for each cycle, and the forward-only recurrence prevents
 later observations from entering an earlier forecast. I apply dropout between stacked
 recurrent layers and separately before the output head.
@@ -364,8 +364,8 @@ separately from its response to large moves.
 
 \section{Conclusion, Future Work and Code}
 Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
-than a Brownian motion baseline in every bin of the final minute. A two-layer RNN with four hidden units per layer \pending{nearly matches the best configuration's validation loss and lowers the
-test Brier score by 6.6\%.} Its neurons respond almost entirely to the cumulative
+than a Brownian motion baseline in every bin of the final minute. A two-layer RNN with four hidden units per layer nearly matches the best configuration's validation loss and lowers the
+test Brier score by 6.6\%. Its neurons respond almost entirely to the cumulative
 return, through two steps near the opening price and two at large moves. A
 Student-$t$ version of the baseline, with fat tails, recovers only about half
 of this gain, so the RNN learns more than fat tails.
@@ -373,9 +373,9 @@ of this gain, so the RNN learns more than fat tails.
 Future work could extend the data beyond two months, test profitability
 against Polymarket's contract prices after trading costs, and apply the
 approach to other assets and horizons. For interpretability, it could trace
-how the neurons' steps shift as the cycle nears its end and \pending{examine the
+how the neurons' steps shift as the cycle nears its end and examine the
 part of their activations that the return leaves unexplained, to uncover
-interactions with the trading features}.
+interactions with the trading features.
 
 Code is available at
 \url{https://github.com/htdai/cs230-final-project}.
@@ -511,7 +511,7 @@ narrower.
 Figure~\ref{fig:train-val} repeats Figure~\ref{fig:comparison} for the
 9,672 training and 3,224 validation cycles. As on the test set, the RNN lowers
 the Brier score in every bin: by 5--6\% in bins 24 through 29 on the training
-set and 3--8\% on the validation set, and by 25\% and 23\% in bin 30\pending{, respectively}. Its
+set and 3--8\% on the validation set, and by 25\% and 23\% in bin 30, respectively. Its
 ROC-AUC gain on validation cycles is small before bin 30, and accuracy is again
 almost unchanged.
 
@@ -549,8 +549,8 @@ normal widens the normal by a factor of 1.8 to 2.3, and the Student-$t$ has 1.6
 to 1.9 degrees of freedom. In the stretched Student-$t$, the scale stays between
 0.9 and 1.1, so it adds little to the Student-$t$.
 Table~\ref{tab:alternatives} reports how much each model lowers the
-Brownian baseline's test Brier score\pending{, with the interpreted RNN of
-Section~\ref{sec:interpretability}}: averaged over bins \pending{24 through 29}, the stretched normal
+Brownian baseline's test Brier score, with the interpreted RNN of
+Section~\ref{sec:interpretability}: averaged over bins 24 through 29, the stretched normal
 recovers about a quarter of the RNN's reduction, and the Student-$t$ about
 half.
 
