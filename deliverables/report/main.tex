@@ -214,14 +214,13 @@ later observations from entering an earlier forecast. I apply dropout between st
 recurrent layers and separately before the output head.
 
 \paragraph{Training and evaluation.}
-The training pipeline implements full-batch Adam \cite{kingma2015adam}
-with binary cross-entropy loss averaged over cycles and the seven forecast bins.
+\pending{I train every model with} full-batch Adam \cite{kingma2015adam}
+\pending{on the} binary cross-entropy loss averaged over cycles and the seven forecast bins.
 Early stopping restores
 the checkpoint with the lowest validation loss after 100 updates
 without improvement. The Brier score is the primary evaluation metric,
 with ROC-AUC and accuracy at a probability threshold of 0.5 as secondary metrics.
-I compute these separately at each bin. Confusion counts are also implemented
-for subsequent error analysis.
+I compute these separately at each bin.
 
 \section{Experiments and Results}
 \label{sec:results}
@@ -337,7 +336,7 @@ forecast can approach 0 or 1.
   \label{fig:neurons}
 \end{figure}
 
-\pending{\paragraph{Why the RNN beats the baseline.}
+\paragraph{Why the RNN beats the baseline.}
 Figure~\ref{fig:response} compares the RNN's mean forecasts at $t=290$ with the
 observed share of Up outcomes. Once the price is a few basis points from its
 opening value, the Brownian baseline approaches 0 or 1 too quickly, whereas
@@ -348,7 +347,7 @@ likely reason is flexibility of shape: one parameter of the Student-$t$ sets
 how its forecast approaches 0 or 1 at every return, whereas the RNN's four
 steps (Figure~\ref{fig:neurons}), two at the opening price and two near
 $\pm10$ basis points, let it shape its response near the opening price
-separately from its response to large moves.}
+separately from its response to large moves.
 
 \begin{figure}[ht]
   \centering
