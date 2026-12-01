@@ -365,16 +365,15 @@ separately from its response to large moves.
 \section{\pending{Conclusion, Future Work and Code}}
 \pending{Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
 than a Brownian motion baseline in every bin of the final minute, and plain
-RNNs do so with lower validation loss and less variation across seeds than
-GRUs and LSTMs. A four-neuron RNN keeps nearly all of the gain, lowering the
+RNNs outperform GRUs and LSTMs. A four-neuron RNN keeps nearly all of the gain, lowering the
 test Brier score by 6.6\%. Its neurons respond almost only to the cumulative
 return, through two steps near the opening price and two at large moves. A
 Student-$t$ version of the baseline recovers only about half of this gain,
 which points to the RNN's flexibility of shape rather than fat tails alone.
 
-With more time, I would extend the data beyond two months, compare the
-forecasts with Polymarket's contract prices to test profitability after
-trading costs, test whether flexibility of shape explains the RNN's advantage
+With more time, I would extend the data beyond two months, test
+profitability against Polymarket's contract prices after trading costs, test
+whether flexibility of shape explains the RNN's advantage
 over the Student-$t$ baseline, and apply the approach to other assets and
 horizons.}
 
