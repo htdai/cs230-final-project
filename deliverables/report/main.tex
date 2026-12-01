@@ -343,12 +343,12 @@ observed share of Up outcomes. Once the price is a few basis points from its
 opening value, the Brownian baseline approaches 0 or 1 too quickly, whereas
 the RNN follows the observed share. Fat tails explain only part of this: the
 other panels replace the normal distribution with wider or fatter-tailed ones,
-which narrow the gap without closing it (Appendix~\ref{sec:alternatives}). All
-of these baselines forecast from the standardized return, the cumulative
-return divided by its realized volatility. One possibility is that the RNN
-responds to the cumulative return itself, relying less on the cycle's realized
-volatility, which no choice of distribution for the standardized return can
-reproduce.}
+which narrow the gap without closing it (Appendix~\ref{sec:alternatives}). A
+likely reason is flexibility of shape: one parameter of the Student-$t$ sets
+how its forecast approaches 0 or 1 at every return, whereas the RNN's four
+steps (Figure~\ref{fig:neurons}), two at the opening price and two near
+$\pm10$ basis points, let it shape its response near the opening price
+separately from its response to large moves.}
 
 \begin{figure}[ht]
   \centering
@@ -376,10 +376,9 @@ more flexibly than through a single standardized score.
 With more time, I would extend the data beyond two months to test whether these
 patterns persist across market conditions, and compare the forecasts with
 Polymarket's own contract prices to ask whether they would be profitable after
-trading costs. I would also test whether the RNN's advantage over the Student-$t$
-baseline comes from relying on the cumulative return rather than the
-standardized return, and apply the same approach to other assets and
-horizons.}
+trading costs. I would also test whether this flexibility of shape explains the RNN's
+advantage over the Student-$t$ baseline, and apply the approach to other
+assets and horizons.}
 
 \section*{Contributions}
 I am the sole author and completed all parts of this project.
