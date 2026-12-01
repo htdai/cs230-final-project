@@ -38,12 +38,12 @@ Polymarket's five-minute Bitcoin Up/Down markets pay \$1 if
   than a Brownian motion baseline during the final minute of each cycle, using
   ten-second Binance price and trading data observed so far. After training
   32,400 RNN, GRU, and LSTM models across a hyperparameter grid and 10 seeds, I
-  select a two-layer RNN with four hidden units per layer \pending{that has
+  select a two-layer RNN with four hidden units per layer that has
   about 85 times fewer parameters than the best configuration yet nearly
-  matches it}. On held-out cycles, it lowers
+  matches it. On held-out cycles, it lowers
   the Brier score by 6.6\% relative to the baseline and raises ROC-AUC from
   0.929 to 0.942.
-  \pending{The four neurons of its top layer} are smooth steps in the cumulative return: two near zero
+  The four neurons of its top layer are smooth steps in the cumulative return: two near zero
   mark whether and how far the price has moved from its opening value, and two
   flag large moves after which the outcome is nearly settled. Replacing the
   baseline's normal distribution with a fat-tailed Student-$t$ distribution
@@ -74,22 +74,22 @@ $k$ starts. The cycle's outcome is then
 Thus, Up and Down pay $Y^{\left(k\right)}$ and $1-Y^{\left(k\right)}$ dollars,
 respectively. Before the cycle ends, the contracts trade between \$0 and \$1.
 Buying Up at price $q$ gives expected profit $p-q$ before trading costs if
-\pending{the probability of Up} is $p$. Better probability forecasts could therefore help
+the probability of Up is $p$. Better probability forecasts could therefore help
 traders identify mispriced contracts and market makers hedge their exposures.
 
 The input to my models is the sequence of Binance Bitcoin prices and
-trading activity observed so far within a cycle, together with \pending{the} time remaining.
+trading activity observed so far within a cycle, together with the time remaining.
 A recurrent neural network maps this sequence to the probability of an Up
 outcome. The central comparison is with a Brownian motion baseline, which
 assumes independent Gaussian price changes with constant drift and volatility.
 Financial data need not satisfy these assumptions.
 The goal is to learn predictive patterns from the observed price path
 and trading activity without prescribing a particular departure from Brownian
-dynamics. \textbf{An RNN with only four hidden units \pending{per layer} forecasts the
+dynamics. \textbf{An RNN with only four hidden units per layer forecasts the
   outcome better than the baseline throughout the final minute, lowering the
   Brier score by 6.6\% on held-out cycles.} Its neurons respond almost entirely to the
-cumulative return, but through four \pending{steps} rather than \pending{through} the single
-standardized return behind the Brownian \pending{baseline}.
+cumulative return, but through four steps rather than through the single
+standardized return behind the Brownian baseline.
 
 \section{Related work}
 \paragraph{Machine learning for asset returns.}
@@ -132,29 +132,29 @@ APIs.\footnote{Market identifiers:
   \url{https://docs.polymarket.com/api-reference/markets/list-markets};
   settlement records:
   \url{https://docs.polymarket.com/api-reference/markets/get-resolution-state}.}
-The data cover February 12--April 8, 2026 \pending{(UTC),} and contain 16,121 examples:
+The data cover February 12--April 8, 2026 (UTC), and contain 16,121 examples:
 8,128 Up and 7,993 Down. Each example has one outcome and 30 ten-second
 Binance observations. Outcomes come from Polymarket; Binance supplies the
 input data.
 
 \paragraph{Inputs and preprocessing.}
 I align Binance observations and Polymarket outcomes by cycle timestamps and
-aggregate trading activity into ten-second bins. \pending{In cycle $k$,
+aggregate trading activity into ten-second bins. In cycle $k$,
 $P_t^{\left(k\right)}$ is the Binance price $t$ seconds after the start, and
 $r_t^{\left(k\right)}=P_t^{\left(k\right)}/P_0^{\left(k\right)}-1$ is the
-cumulative return.} Table~\ref{tab:inputs} in Appendix~\ref{sec:features} describes
+cumulative return. Table~\ref{tab:inputs} in Appendix~\ref{sec:features} describes
 the five input features. Trading values are measured in USDT, a
-stablecoin pegged to the \pending{U.S.} dollar.
+stablecoin pegged to the U.S. dollar.
 
 Only trade count, total notional, and cumulative return require estimated
 normalization parameters. I estimate these once using all training cycles
 and bins, then apply the same normalization to the validation and test sets.
-\pending{Each split forms one batch of shape $(B,30,5)$, where $B$ is its number of cycles.}
+Each split forms one batch of shape $(B,30,5)$, where $B$ is its number of cycles.
 
 \paragraph{Splits and forecast times.}
 The split uses whole cycles in chronological order: the earliest 20\%
 form validation (3,224 cycles), the middle 60\% training (9,672), and the
-latest 20\% \pending{test} (3,225). I place validation before training to fit model
+latest 20\% test (3,225). I place validation before training to fit model
 parameters on data closer to the test period, while using the earlier
 validation block for hyperparameter selection and early stopping.
 I evaluate forecasts at the ends of bins 24 through 30, corresponding to
@@ -164,7 +164,7 @@ activity. Each prediction uses only observations through that bin.
 Bin 30 provides a sanity check of model performance with the full cycle
 observed. At this point, Binance's final price direction matches Polymarket's
 official outcome in 97.19\%, 97.24\%, and 96.84\% of training, validation,
-and test cycles, respectively.\footnote{\pending{The price} $S_t^{\left(k\right)}$
+and test cycles, respectively.\footnote{The price $S_t^{\left(k\right)}$
   in Section~\ref{sec:introduction} comes from Chainlink's BTC/USD stream~\cite{polymarket2026rules}, which aggregates
   Bitcoin prices across multiple exchanges~\cite{chainlink2026sources}.
   In 2026 Q1, Binance led centralized exchanges in spot trading volume~\cite{coingecko2026q1}; it has also been identified as a leading venue
@@ -219,8 +219,8 @@ recurrent layers and separately before the output head.
 \paragraph{Training and evaluation.}
 I train every model with full-batch Adam~\cite{kingma2015adam}
 on the binary cross-entropy loss averaged over cycles and the seven forecast bins.
-\pending{Training stops after 100 updates without improvement in validation
-loss, and the checkpoint with the lowest validation loss is restored.} The Brier score is the primary evaluation metric,
+Training stops after 100 updates without improvement in validation
+loss, and the checkpoint with the lowest validation loss is restored. The Brier score is the primary evaluation metric,
 with ROC-AUC and accuracy at a probability threshold of 0.5 as secondary metrics.
 I compute these separately at each bin.
 
@@ -242,12 +242,12 @@ total.
 
 \paragraph{Tuning results.}
 Appendix~\ref{sec:appendix} shows how training and validation loss vary with
-each hyperparameter and summarizes each effect. A hidden size of \pending{1}
+each hyperparameter and summarizes each effect. A hidden size of 1
 clearly hurts, as does a learning rate of 0.5 for the RNN and GRU; otherwise,
 validation loss changes little, often by less than its range across
 seeds. RNNs forecast best. The lowest validation loss,
 0.3023 with a range across seeds of 0.0011, belongs to an RNN with hidden
-size 32, \pending{4} layers, inter-layer dropout 0.25, no output dropout, and
+size 32, 4 layers, inter-layer dropout 0.25, no output dropout, and
 learning rate 0.005. The best GRU and LSTM reach 0.3044 and 0.3054.
 Validation scores are worse than training scores for every model,
 including the Brownian baseline, which fits no parameters across cycles, so
@@ -259,7 +259,7 @@ Conventionally, I would select the configuration with the lowest
 validation loss averaged over seeds. To aid interpretability in
 Section~\ref{sec:interpretability}, however, I select the configuration with
 the fewest parameters among those within 0.001 of that loss: an RNN with hidden
-size 4 and \pending{2} layers, which at this size performs best with no dropout and a
+size 4 and 2 layers, which at this size performs best with no dropout and a
 learning rate of 0.1. With 89 parameters, it is about 85 times smaller than the
 best configuration's 7,617, yet its validation loss of 0.3030 is only 0.0007 higher,
 well within its range across seeds of 0.0023, and below the best GRU and LSTM.
@@ -269,13 +269,13 @@ single seed is more representative for interpretation.
 \paragraph{Comparison with the Brownian baseline.}
 Figure~\ref{fig:comparison} reports both models by bin on the
 3,225 test cycles; Appendix~\ref{sec:train-val} shows the same comparison on training and
-validation cycles. Forecasts improve as \pending{the end of the cycle} approaches. On the test set, the selected RNN lowers the Brier score
+validation cycles. Forecasts improve as the end of the cycle approaches. On the test set, the selected RNN lowers the Brier score
 from 0.0987 to 0.0922, or 6.6\%, averaged over bins; each of the 10 seeds
 scores between 0.0920 and 0.0926. The reduction is 5--6\% in bins 24 through
 29 and 25\% in bin 30, where the baseline's forecasts are 0 or 1 except
 for exact ties. ROC-AUC
-rises from 0.929 to 0.942. Accuracy is almost unchanged, at 87.4\% \pending{for the RNN} against
-87.3\% \pending{for the baseline}: at the 0.5 threshold, the baseline reduces to predicting Up if
+rises from 0.929 to 0.942. Accuracy is almost unchanged, at 87.4\% for the RNN against
+87.3\% for the baseline: at the 0.5 threshold, the baseline reduces to predicting Up if
 $P_t^{\left(k\right)}\ge P_0^{\left(k\right)}$ and Down otherwise, and the
 RNN makes the same call for 98\% of test forecasts. Its gains come from better
 probabilities rather than different directional calls.
@@ -293,13 +293,13 @@ probabilities rather than different directional calls.
 
 \paragraph{Setup.}
 I interpret the selected RNN trained with the seed whose validation loss is
-\pending{closest to the median across} the 10 seeds. \pending{Written neuron by neuron, the output head of
-Section~\ref{sec:methods} gives}
+closest to the median across the 10 seeds. Written neuron by neuron, the output head of
+Section~\ref{sec:methods} gives
 \[
   \widehat{p}^{\left(k\right)}_t
   =\operatorname{sigmoid}\left(\sum_{j=1}^{4}w_jh^{\left(k\right)}_{t,j}+b\right),
 \]
-where $h^{\left(k\right)}_{t,j}\in\left[-1,1\right]$ is the \pending{activation of the} $j$th neuron of the
+where $h^{\left(k\right)}_{t,j}\in\left[-1,1\right]$ is the activation of the $j$th neuron of the
 top recurrent layer $t$ seconds into cycle $k$. I define the signed activation
 $a^{\left(k\right)}_{t,j}=\operatorname{sign}(w_j)h^{\left(k\right)}_{t,j}$,
 so that a positive value always pushes the forecast toward Up. I examine
@@ -312,9 +312,9 @@ cumulative return $r^{\left(k\right)}_{290}$, with one point per cycle $k$.
 For every neuron, the points lie close to a single curve: cycles with the same
 return have nearly the same activation, whatever their other features. The
 return accounts for at least 97\% of the variance of each neuron's
-activation,\footnote{\pending{Writing $a^{\left(k\right)}$ for $a^{\left(k\right)}_{290,j}$,} the share is $1-\sum_k\left(a^{\left(k\right)}-
+activation,\footnote{Writing $a^{\left(k\right)}$ for $a^{\left(k\right)}_{290,j}$, the share is $1-\sum_k\left(a^{\left(k\right)}-
   \bar{a}^{\left(k\right)}\right)^2/\sum_k\left(a^{\left(k\right)}-\bar{a}\right)^2$,
-  where $\bar{a}^{\left(k\right)}$ is the mean activation in cycle $k$'s \pending{return} bin,
+  where $\bar{a}^{\left(k\right)}$ is the mean activation in cycle $k$'s return bin,
   among 40 equal-count bins of the return, and $\bar{a}$ the mean over all
   cycles. It is 99.5\%, 98.5\%, 97.6\%, and 99.3\%
   for neurons 1 to 4.} so it
@@ -347,7 +347,7 @@ other panels replace the normal distribution with wider or fatter-tailed ones,
 which narrow the gap without closing it (Appendix~\ref{sec:alternatives}). A
 likely reason is flexibility of shape: one parameter of the Student-$t$ sets
 how its forecast approaches 0 or 1 at every return, whereas the RNN's four
-steps (Figure~\ref{fig:neurons}), two \pending{near} the opening price and two near
+steps (Figure~\ref{fig:neurons}), two near the opening price and two near
 $\pm10$ basis points, let it shape its response near the opening price
 separately from its response to large moves.
 
@@ -364,8 +364,8 @@ separately from its response to large moves.
 
 \section{Conclusion, Future Work and Code}
 Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
-than a Brownian motion baseline in every bin of the final minute. \pending{A two-layer RNN with four hidden units per layer} keeps nearly all of the \pending{best configuration's} gain, lowering the
-test Brier score by 6.6\%. Its neurons respond almost \pending{entirely} to the cumulative
+than a Brownian motion baseline in every bin of the final minute. A two-layer RNN with four hidden units per layer keeps nearly all of the best configuration's gain, lowering the
+test Brier score by 6.6\%. Its neurons respond almost entirely to the cumulative
 return, through two steps near the opening price and two at large moves. A
 Student-$t$ version of the baseline, with fat tails, recovers only about half
 of this gain, so the RNN learns more than fat tails.
@@ -374,7 +374,7 @@ Future work could extend the data beyond two months, test profitability
 against Polymarket's contract prices after trading costs, and apply the
 approach to other assets and horizons. For interpretability, it could trace
 how the neurons' steps shift as the cycle nears its end, and zoom in on the
-small part of each neuron's activation that the return leaves unexplained\pending{,} to
+small part of each neuron's activation that the return leaves unexplained, to
 uncover interactions between the return and the trading features.
 
 Code is available at
@@ -476,12 +476,12 @@ narrower.
     \toprule
     \textbf{Hyperparameter} & \textbf{Effect on validation loss} \\
     \midrule
-    Hidden size & Loss falls sharply from \pending{1 to 2}. Beyond \pending{4}, it changes
+    Hidden size & Loss falls sharply from 1 to 2. Beyond 4, it changes
     by at most 0.003; for the RNN, hidden sizes 4, 16, and 32 reach 0.3030,
     0.3026, and 0.3023, so wider networks are unlikely to help. \\
     \addlinespace[0.4em]
-    Number of layers & The best depth lies inside the grid: \pending{4} for the RNN
-    and LSTM, \pending{2} for the GRU. Eight layers never help. \\
+    Number of layers & The best depth lies inside the grid: 4 for the RNN
+    and LSTM, 2 for the GRU. Eight layers never help. \\
     \addlinespace[0.4em]
     Inter-layer dropout & Hurts the GRU and LSTM, whose best configurations
     use none. The RNN is nearly insensitive; its best configuration uses 0.25. \\
@@ -500,7 +500,7 @@ narrower.
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/hyperparameters_bce.pdf}
-  \caption{Training (left axes) and validation (right axes) \pending{losses} for the
+  \caption{Training (left axes) and validation (right axes) losses for the
     best configuration at each hyperparameter value.}
   \label{fig:hyperparameters}
 \end{figure}
@@ -510,8 +510,8 @@ narrower.
 
 Figure~\ref{fig:train-val} repeats Figure~\ref{fig:comparison} for the
 9,672 training and 3,224 validation cycles. As on the test set, the RNN lowers
-the Brier score in every bin: by 5--6\% in bins 24 through 29 \pending{on} the training
-set and 3--8\% \pending{on} the validation set, and by 25\% and 23\% in bin 30. Its
+the Brier score in every bin: by 5--6\% in bins 24 through 29 on the training
+set and 3--8\% on the validation set, and by 25\% and 23\% in bin 30. Its
 ROC-AUC gain on validation cycles is small before bin 30, and accuracy is again
 almost unchanged.
 
@@ -533,11 +533,11 @@ Section~\ref{sec:methods},
   z^{\left(k\right)}_t=\frac{300r_t^{\left(k\right)}}
   {t\sigma_t^{\left(k\right)}\sqrt{m}},
 \]
-and replace only the function that maps it to a probability. \pending{Writing $z$
-for $z^{\left(k\right)}_t$,} with a scale $c$
+and replace only the function that maps it to a probability. Writing $z$
+for $z^{\left(k\right)}_t$, with a scale $c$
 and $F_\nu$ the CDF of a Student-$t$ distribution with $\nu$ degrees of
-freedom, the stretched normal \pending{forecast is} $\Phi(z/c)$, the Student-$t$
-\pending{forecast is} $F_\nu(z)$, and the stretched Student-$t$ \pending{forecast is}
+freedom, the stretched normal forecast is $\Phi(z/c)$, the Student-$t$
+forecast is $F_\nu(z)$, and the stretched Student-$t$ forecast is
 $F_\nu(z/c)$. For each of bins 24 through 29, I fit $c$ and $\nu$ by
 minimizing the binary cross-entropy loss averaged over training cycles, using
 the Nelder--Mead method in SciPy~\cite{virtanen2020scipy} on $\log c$ and $\log\nu$. Each variant has at
@@ -578,7 +578,7 @@ half.
 \begin{table}[H]
   \centering
   \caption{Test Brier score of the Brownian baseline and its reduction
-      by its three variants and the \pending{interpreted} RNN in each bin. In each row, the largest
+      by its three variants and the interpreted RNN in each bin. In each row, the largest
       reduction is in bold and the second largest is underlined.}
   \begin{tabular}{@{}cccccc@{}}
     \toprule
