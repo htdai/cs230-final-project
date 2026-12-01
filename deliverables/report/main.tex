@@ -16,8 +16,6 @@
 \usepackage{xcolor}
 \usepackage{graphicx}
 \usepackage{float}  % [H] keeps appendix floats under their headings
-% Grey text marks template guidance for sections not yet written.
-\newcommand{\placeholder}[1]{\textcolor{gray}{#1}}
 % Red text marks changes awaiting review; unwrap once approved.
 \newcommand{\pending}[1]{\leavevmode{\color{red}#1}}
 \newcommand{\pagelimit}{5}
@@ -362,8 +360,8 @@ separately from its response to large moves.
   \label{fig:response}
 \end{figure}
 
-\section{\pending{Conclusion, Future Work and Code}}
-\pending{Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
+\section{Conclusion, Future Work and Code}
+Recurrent networks forecast five-minute Bitcoin Up/Down outcomes better
 than a Brownian motion baseline in every bin of the final minute. A four-neuron RNN keeps nearly all of the gain, lowering the
 test Brier score by 6.6\%. Its neurons respond almost only to the cumulative
 return, through two steps near the opening price and two at large moves. A
@@ -375,10 +373,10 @@ against Polymarket's contract prices after trading costs, and apply the
 approach to other assets and horizons. For interpretability, it could trace
 how the neurons' steps shift as the cycle nears its end, and zoom in on the
 small part of each neuron's activation that the return leaves unexplained to
-uncover interactions between the return and the trading features.}
+uncover interactions between the return and the trading features.
 
-\pending{Code is available at
-\url{https://github.com/htdai/cs230-final-project}.}
+Code is available at
+\url{https://github.com/htdai/cs230-final-project}.
 
 \section{Contributions}
 I am the sole author and completed all parts of this project.
