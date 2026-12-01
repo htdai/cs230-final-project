@@ -371,9 +371,10 @@ Student-$t$ version of the baseline, with fat tails, recovers only about half
 of this gain, so the RNN learns more than fat tails.
 
 Future work could extend the data beyond two months, test profitability
-against Polymarket's contract prices after trading costs, test whether
-flexibility of shape explains the RNN's advantage over the Student-$t$
-baseline, and apply the approach to other assets and horizons.}
+against Polymarket's contract prices after trading costs, and apply the
+approach to other assets and horizons. For interpretability, it could trace
+how the neurons' steps shift as the cycle nears its end, and whether larger
+RNNs build their forecasts from the same few steps in the return.}
 
 \pending{Code is available at
 \url{https://github.com/htdai/cs230-final-project}.}
