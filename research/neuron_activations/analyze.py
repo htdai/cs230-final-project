@@ -1,10 +1,9 @@
-"""Save ``figures/neuron_activations.pdf`` and print bin-29 neuron response statistics.
+"""Save bin-29 signed activations to ``figures/neuron_activations.pdf``.
 
-Plot signed activations against cumulative return for all cycles and show
-mean activations at mean returns for the equal-count return bins. Print the readout,
-response statistics, the share of Up outcomes beyond the switching points of
-neurons 2 and 3, and correlations before and after subtracting each bin's mean
-activation.
+Plot all cycles and their means in 40 equal-count return bins. Print the
+selected seed, readout weights and bias, each neuron's switching point and
+return-bin R², and the cycle and Up shares below neuron 2's switch and
+above neuron 3's switch.
 """
 
 from pathlib import Path
@@ -13,10 +12,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from models.brownian import BrownianBaseline
+from models.brownian import RETURN_INDEX
 from research.common import PLOT_STYLE, load_results, select_configuration, select_seed
 
-# Later bins reduce tanh saturation. Bin 30 is the full-cycle sanity check.
 FORECAST_BIN = 29
 RETURN_BINS = 40
 
@@ -91,7 +89,7 @@ def plot_responses(returns, signed_activations, weights, group_returns, group_ac
 
 @torch.no_grad()
 def main():
-    """Print neuron responses and raw and residual correlations, then save the figure."""
+    """Print the readout and bin-29 response statistics and save the figure."""
     torch.set_num_threads(1)
     results = load_results()
     config, *_ = select_configuration(results)
@@ -103,81 +101,45 @@ def main():
     print(f"Readout bias = {model.output.bias.item():+.6f}")
 
     splits = ("train", "val", "test")
-    X = torch.cat([results["batches"][split]["X"] for split in splits])
-    hidden, _ = model.recurrent(X)
-    signed_activations = (weights.sign() * hidden[:, FORECAST_BIN - 1]).numpy()
-    return_history = X[:, :FORECAST_BIN, 3] * (results["scaling"]["return_rms"] * 1e4)
-    returns = return_history[:, -1].numpy()
-    # Include the move from opening to bin 1, as in the Brownian baseline.
-    increments = torch.diff(return_history, dim=1, prepend=torch.zeros_like(return_history[:, :1]))
-    volatility = increments.std(dim=1, correction=1).numpy()
-    brownian = BrownianBaseline()(X)[:, FORECAST_BIN - 1]
-    # Forecasts of exactly 0 or 1 would give infinite z-scores.
-    brownian_z = torch.special.ndtri(brownian.clamp(1e-6, 1 - 1e-6))
-    # Clip Brownian z to ±6 for the Pearson correlations.
-    predictors = np.stack((returns, np.sign(returns), brownian_z.clamp(-6, 6).numpy(), volatility))
-    correlations = np.corrcoef(signed_activations.T, predictors)[:len(weights), len(weights):]
+    batches = results["batches"]
+    bin_index = FORECAST_BIN - 1
+    inputs = torch.cat([batches[split]["X"] for split in splits])
+    hidden, _ = model.recurrent(inputs)
+    # Positive signed activations raise the Up logit.
+    signed_activations = (weights.sign() * hidden[:, bin_index]).numpy()
+    scale = results["scaling"]["return_rms"] * 1e4
+    returns = (inputs[:, bin_index, RETURN_INDEX] * scale).numpy()
 
     return_groups = [
         indices for indices in np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS)
         if indices.size
     ]
-    group_sizes = [indices.size for indices in return_groups]
     group_returns = np.array([returns[indices].mean() for indices in return_groups])
     group_activations = np.array([signed_activations[indices].mean(axis=0) for indices in return_groups])
-    saturation = (np.abs(signed_activations) > 0.999).mean(axis=0)
-
-    print(f"\nBin {FORECAST_BIN} neuron response ({len(returns):,} cycles)")
-    print(f"{len(return_groups)} equal-count return bins ({min(group_sizes)} to {max(group_sizes)} cycles each)")
-    print(
-        f"{'Neuron':<6} {'Switch (bp)':>11} {'|a| > 0.999':>11}"
-        f" {'r(Return)':>10} {'r(Sign)':>9} {'r(Brownian z)':>14} {'r(Volatility)':>14}"
-    )
-    crossings = []
-    for neuron, (activation, share, row) in enumerate(
-        zip(group_activations.T, saturation, correlations), start=1,
-    ):
-        crossing = switching_point(group_returns, activation)
-        crossings.append(crossing)
-        switch = f"{crossing:+.2f}" if crossing is not None else "n/a"
-        print(
-            f"{neuron:<6} {switch:>11} {share:11.1%}"
-            f" {row[0]:+10.3f} {row[1]:+9.3f} {row[2]:+14.3f} {row[3]:+14.3f}"
-        )
-
-    # Outcomes beyond the switching points of neurons 2 (fall) and 3 (rise).
-    outcomes = torch.cat([results["batches"][split]["y"] for split in splits]).numpy()
-    fall, rise = returns < crossings[1], returns > crossings[2]
-    for label, mask in (
-        (f"Return below neuron 2's switch ({crossings[1]:+.2f} bp)", fall),
-        (f"Return above neuron 3's switch ({crossings[2]:+.2f} bp)", rise),
-        ("Return between the two switches", ~fall & ~rise),
-    ):
-        print(f"{label}: {mask.mean():.1%} of cycles, Up share {outcomes[mask].mean():.3f}")
-
+    # Compare within-bin variation with variation around the overall mean.
     residuals = np.empty_like(signed_activations)
     for indices, mean in zip(return_groups, group_activations):
         residuals[indices] = signed_activations[indices] - mean
     centered_activations = signed_activations - signed_activations.mean(axis=0)
-    # With group means, this is exactly the share of variance explained by the equal-count return bins.
     return_r2 = 1 - np.square(residuals).sum(axis=0) / np.square(centered_activations).sum(axis=0)
 
-    # The first three input channels are log trade count, log notional, and imbalance.
-    forecast_inputs = X[:, FORECAST_BIN - 1, :3].numpy()
-    other_predictors = np.vstack((forecast_inputs.T, increments[:, -1].numpy(), volatility))
-    raw_correlations = np.corrcoef(signed_activations.T, other_predictors)[:len(weights), len(weights):]
-    residual_correlations = np.corrcoef(residuals.T, other_predictors)[:len(weights), len(weights):]
+    crossings = [switching_point(group_returns, activation) for activation in group_activations.T]
+    print(f"\nBin {FORECAST_BIN} neuron response ({len(return_groups)} equal-count return bins)")
+    print(f"{'Neuron':<6} {'Switch (bp)':>11} {'R²':>6}")
+    for neuron, (crossing, r2) in enumerate(zip(crossings, return_r2), start=1):
+        switch = f"{crossing:+.2f}" if crossing is not None else "n/a"
+        print(f"{neuron:<6} {switch:>11} {r2:6.3f}")
 
-    print("\nReturn-group R² and Pearson correlations (raw / residual)")
-    print(
-        f"{'Neuron':<6} {'R²':>6} {'Log trade count (std)':>21} {'Log notional (std)':>21}"
-        f" {'Trade imbalance':>21} {'10 s return (bp)':>21} {'Realized vol.':>21}"
-    )
-    for neuron, (r2, raw_row, residual_row) in enumerate(
-        zip(return_r2, raw_correlations, residual_correlations), start=1,
-    ):
-        pairs = (f"{raw:+.3f} / {residual:+.3f}" for raw, residual in zip(raw_row, residual_row))
-        print(f"{neuron:<6} {r2:6.3f}" + "".join(f" {pair:>21}" for pair in pairs))
+    outcomes = torch.cat([batches[split]["y"] for split in splits]).numpy()
+    for neuron, direction, compare in ((2, "below", np.less), (3, "above", np.greater)):
+        crossing = crossings[neuron - 1]
+        if crossing is None:
+            continue
+        mask = compare(returns, crossing)
+        print(
+            f"Return {direction} neuron {neuron}'s switch ({crossing:+.2f} bp): "
+            f"{mask.mean():.1%} of cycles, Up share {outcomes[mask].mean():.3f}"
+        )
 
     output_dir = Path(__file__).resolve().parent / "figures"
     output_dir.mkdir(mode=0o700, exist_ok=True)
