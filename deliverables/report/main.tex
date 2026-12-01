@@ -345,18 +345,19 @@ the RNN follows the observed share. Fat tails explain only part of this: the
 other panels replace the normal distribution with wider or fatter-tailed ones,
 which narrow the gap without closing it (Appendix~\ref{sec:alternatives}). All
 of these baselines forecast from the standardized return, the cumulative
-return divided by its realized volatility. The RNN instead forecasts from the
-cumulative return itself, which explains 99.5\% of the variance of its
-log-odds at $t=290$, against 89.8\% for the standardized return. No
-distribution for the standardized return can capture this.}
+return divided by its realized volatility. One possibility is that the RNN
+responds to the cumulative return itself, relying less on the cycle's realized
+volatility, which no choice of distribution for the standardized return can
+reproduce.}
 
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{figures/response_curve.pdf}
   \caption{\pending{Mean forecasts of the RNN and of one baseline per panel,
       and the observed share of Up outcomes, at $t=290$ within 40 equal-count
-      bins of the cumulative return $r^{\left(k\right)}_{290}$; bins beyond
-      $\pm12$ basis points are not shown.}}
+      bins of the cumulative return $r^{\left(k\right)}_{290}$. Bins beyond
+      $\pm12$ basis points, where all forecasts and observed shares are near 0
+      or 1, are not shown.}}
   \label{fig:response}
 \end{figure}
 
@@ -375,7 +376,10 @@ more flexibly than through a single standardized score.
 With more time, I would extend the data beyond two months to test whether these
 patterns persist across market conditions, and compare the forecasts with
 Polymarket's own contract prices to ask whether they would be profitable after
-trading costs, and apply the same approach to other assets and horizons.}
+trading costs. I would also test whether the RNN's advantage over the Student-$t$
+baseline comes from relying on the cumulative return rather than the
+standardized return, and apply the same approach to other assets and
+horizons.}
 
 \section*{Contributions}
 I am the sole author and completed all parts of this project.
