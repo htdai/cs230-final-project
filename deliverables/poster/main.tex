@@ -1,0 +1,308 @@
+% CS230 final project poster, built on the Stanford LaTeX Poster Template
+% (github.com/RylanSchaeffer/Stanford-LaTeX-Poster-Template; original in
+% template_original.tex). Compile with XeLaTeX: latexmk -pdfxe main.tex
+% Figures and the results table come from make_figures.py.
+
+\documentclass[final,xcolor={table}]{beamer}
+
+% ====================
+% Packages
+% ====================
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{anyfontsize}
+% 30 x 20 in, the size the course recommends; scales unchanged to 36 x 24 in.
+\usepackage[size=custom,width=76.2,height=50.8,scale=0.8]{beamerposter}
+\usetheme{gemini}
+\usecolortheme{stanford}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{positioning,calc,arrows.meta}
+\usepackage{qrcode}
+\usepackage{multicol}
+\usepackage{etoolbox}
+
+% ====================
+% Lengths
+% ====================
+
+% If you have N columns, choose \sepwidth and \colwidth such that
+% (N+1)*\sepwidth + N*\colwidth = \paperwidth
+\newlength{\sepwidth}
+\newlength{\colwidth}
+\setlength{\sepwidth}{0.02\paperwidth}
+\setlength{\colwidth}{0.3066\paperwidth}
+
+\newcommand{\separatorcolumn}{\begin{column}{\sepwidth}\end{column}}
+
+% ====================
+% Colors and helpers
+% ====================
+
+\definecolor{rnnred}{HTML}{B1040E}    % the model, as in every figure
+\definecolor{basegray}{HTML}{6F7378}  % every baseline
+\definecolor{rowhighlight}{RGB}{249,238,238}
+\definecolor{valblue}{HTML}{DCE3EA}
+\definecolor{trainblue}{HTML}{A9BACB}
+\definecolor{testred}{HTML}{EBC3C3}
+
+% Run each reference on as one paragraph (beamer starts a new line per block).
+\setbeamertemplate{bibliography entry title}{\unskip\space}
+\setbeamertemplate{bibliography entry location}{\unskip\space}
+\setbeamertemplate{bibliography entry note}{\unskip\space}
+
+% \input is not expandable inside a tabular; the primitive is.
+\makeatletter\let\inputrows\@@input\makeatother
+
+\newcommand{\rnn}[1]{{\color{rnnred}\textbf{#1}}}
+% One headline number with its explanation.
+\newcommand{\stat}[2]{%
+  \begin{minipage}[c]{0.245\textwidth}\centering
+    \begin{tabular}{@{}r@{\hspace{0.6em}}l@{}}
+      {\fontsize{60}{60}\selectfont\Raleway\bfseries\color{rnnred}#1} &
+      {\normalsize\color{black!80}\begin{tabular}[c]{@{}l@{}}#2\end{tabular}}
+    \end{tabular}
+  \end{minipage}}
+
+% ====================
+% Title
+% ====================
+
+\title{Up or Down? Deep Learning for Bitcoin Prediction Markets}
+\author{David Dai\texorpdfstring{\quad}{ } {\normalsize\texttt{htdai@stanford.edu}}}
+\institute{CS230: Deep Learning, Stanford University}
+
+\begin{document}
+
+% Block S logo at the top right, as in the template; a code QR code at the
+% top left balances it.
+\addtobeamertemplate{headline}{}
+{
+  \begin{tikzpicture}[remember picture,overlay]
+    \node [anchor=north east, inner sep=1.8cm] at ([xshift=0cm,yshift=0.6cm]current page.north east)
+    {\includegraphics[height=5.2cm]{logos/Block_S_2_color.png}};
+    \node [anchor=north west, inner sep=0pt, align=center, font=\footnotesize, text=black!70]
+      at ([xshift=2.2cm,yshift=-0.9cm]current page.north west)
+    {\qrcode[height=3.3cm]{https://github.com/htdai/cs230-final-project}\\[0.2ex] Code on GitHub};
+  \end{tikzpicture}
+}
+
+\begin{frame}[t]
+
+% ====================
+% Headline numbers
+% ====================
+
+\vspace{0.8ex}
+\begin{center}
+\begin{minipage}{0.96\paperwidth}
+  \stat{6.6\%}{lower test Brier score\\than Brownian motion}\hfill
+  \stat{0.942}{test ROC-AUC,\\up from 0.929}\hfill
+  \stat{89}{parameters: 85$\times$ fewer than\\the best model, nearly as good}\hfill
+  \stat{4}{neurons, each a smooth\\step in the return so far}
+\end{minipage}
+\end{center}
+\vspace{0.4ex}
+
+\begin{columns}[t]
+\separatorcolumn
+
+% ============================================================
+\begin{column}{\colwidth}
+
+  \begin{block}{Predicting: will Bitcoin end the five minutes up?}
+    \begin{itemize}
+      \item Every five minutes, Polymarket opens a Bitcoin market whose
+        \textbf{Up contract pays \$1} if the price ends at least as high as
+        it started: $Y=\mathbf{1}\{S_{300}\ge S_0\}$.
+      \item Buying Up at price $q$ earns $p-q$ on average before costs if Up
+        has probability $p$: \textbf{better probabilities find mispriced contracts.}
+      \item \textbf{Input:} ten-second Binance trading data so far.
+        \textbf{Output:} $P(\text{Up})$ 60, 50, \dots, 0\,s before the end.
+        \textbf{Can a small RNN beat Brownian motion?}
+    \end{itemize}
+
+    \noindent\includegraphics[width=\linewidth]{figures/example_cycle.pdf}
+  \end{block}
+
+  \begin{block}{Data}
+    \begin{itemize}
+      \item \textbf{16,121 cycles,} Feb 12 to Apr 8, 2026: 8,128 Up, 7,993 Down.
+      \item \textbf{Labels:} official Polymarket settlements, fetched by my
+        own downloader. \textbf{Inputs:} every Binance trade (Tardis.dev),
+        in 30 ten-second bins per cycle. Binance's final direction matches
+        the official outcome in 97\% of cycles.
+      \item \textbf{Chronological split,} validation first so that
+        training sits next to test:
+    \end{itemize}
+    \vspace{0.4ex}
+    \begin{tikzpicture}
+      \tikzset{seg/.style={draw=white, line width=3pt, minimum height=1.7cm,
+          anchor=west, inner sep=0pt, align=center, font=\small}}
+      \node[seg, fill=valblue, minimum width=0.2\linewidth-3.6pt] (v) at (0,0)
+        {\textbf{Validation}\\3,224 (20\%)};
+      \node[seg, fill=trainblue, minimum width=0.6\linewidth-3.6pt] (tr) at (v.east)
+        {\textbf{Training}\\9,672 (60\%)};
+      \node[seg, fill=testred, minimum width=0.2\linewidth-3.6pt] (te) at (tr.east)
+        {\textbf{Test}\\3,225 (20\%)};
+      \draw[-{Latex[length=4mm]}, line width=1.6pt, color=black!50]
+        ([yshift=-0.45cm]v.south west) -- node[below=0.5mm, font=\small, color=black!70] {time}
+        ([yshift=-0.45cm]te.south east);
+    \end{tikzpicture}
+  \end{block}
+
+  \begin{block}{Features: five per ten-second bin}
+    {\small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}X@{}}
+      \toprule
+      \textbf{Feature} & \textbf{Computed from the raw trades as} \\
+      \midrule
+      Cumulative return & $r_t=P_t/P_0-1$, scaled by its training RMS \\
+      Trade count & $\log(1+N)$, standardized \\
+      Traded value & $\log(1+V)$ in USDT, standardized \\
+      Trade imbalance & $(V_{\text{buy}}-V_{\text{sell}})/V\in[-1,1]$ \\
+      Time remaining & $(300-t)/300$ \\
+      \bottomrule
+    \end{tabularx}}\\[0.6ex]
+    Logs tame heavy-tailed activity; imbalance measures buying pressure,
+    and order flow explains much of Bitcoin's returns~\cite{makarov2020trading}.
+  \end{block}
+
+  \begin{block}{Future work}
+    \begin{itemize}
+      \item Trade against Polymarket's prices after costs, over more than
+        two months, on other assets and horizons.
+      \item Trace how the neurons' steps shift as the cycle ends.
+    \end{itemize}
+  \end{block}
+
+\end{column}
+
+\separatorcolumn
+
+% ============================================================
+\begin{column}{\colwidth}
+
+  \begin{block}{Models}
+    \heading{Baseline: Brownian motion}
+    Extrapolate the drift so far with Gaussian ten-second steps of the
+    observed volatility $\sigma_t$; with $m=(300-t)/10$ bins left,
+    \[
+      \widehat{p}_t=\Phi\!\left(\frac{300\,r_t}{t\,\sigma_t\sqrt{m}}\right).
+    \]
+    \heading{Recurrent networks: RNN, GRU, LSTM~\cite{goodfellow2016deep,cho2014learning,hochreiter1997lstm}}
+    Stacked recurrent layers read the 30 bins in order; a shared sigmoid
+    head forecasts from the top layer after every bin. For an RNN layer,
+    \[
+      h_t=\tanh\left(Wx_t+Uh_{t-10}+b\right),\qquad
+      \widehat{p}_t=\operatorname{sigmoid}\left(w^\top h^{\text{top}}_t+c\right).
+    \]
+    \heading{Training and selection}
+    \begin{itemize}
+      \item Cross-entropy over the 7 forecast bins; full-batch
+        Adam~\cite{kingma2015adam}; early stopping.
+      \item Grid of sizes, depths, dropouts, learning rates $\times$ 10
+        seeds: \textbf{32,400 models}.
+      \item Keep the \textbf{smallest} model within 0.001 of the best
+        validation cross-entropy: a \rnn{2-layer RNN with 4 units per layer.}
+    \end{itemize}
+  \end{block}
+
+  \begin{block}{Results}
+    {\small
+    \setlength{\tabcolsep}{0.4em}
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcrcccc@{}}
+      \toprule
+      & & & \multicolumn{3}{c}{\textbf{Brier score} $\downarrow$} & \textbf{ROC-AUC} $\uparrow$ \\
+      \cmidrule(lr){4-6}\cmidrule(l){7-7}
+      \textbf{Model} & \textbf{Size} & \textbf{Params} & \textbf{Train} & \textbf{Val} & \textbf{Test} & \textbf{Test} \\
+      \textit{\color{black!60}cycles} & & & \textit{\color{black!60}9,672} & \textit{\color{black!60}3,224} & \textit{\color{black!60}3,225} & \\
+      \midrule
+      \inputrows figures/results_table.tex
+      \bottomrule
+    \end{tabular*}}\\[0.4ex]
+    {\small\color{black!70} Brier score: mean of $(\widehat{p}-Y)^2$, over 7
+    forecast bins and 10 seeds. Size: units\,$\times$\,layers. Best: lowest
+    validation cross-entropy.}
+
+    \includegraphics[width=\linewidth]{figures/comparison.pdf}
+
+    The RNN has the lower Brier score in \textbf{every bin, split and seed.}
+    Both make the same Up/Down call 98\% of the time: \textbf{the gain is in
+    the probabilities.}
+  \end{block}
+
+\end{column}
+
+\separatorcolumn
+
+% ============================================================
+\begin{column}{\colwidth}
+
+  \begin{block}{What did the RNN learn?}
+    Ten seconds before the end, each top-layer neuron (signed so that
+    positive pushes toward Up) is a \textbf{smooth step in the return,}
+    which explains $\ge$97\% of its variation.
+
+    \includegraphics[width=\linewidth]{figures/neurons.pdf}
+    \vspace{-1.2ex}
+    \begin{itemize}
+      \item \textbf{Neurons 1 and 4} switch near zero: above the open, and
+        by how much?
+      \item \textbf{Neurons 2 and 3} switch after a fall of about 9\,bp or a
+        rise of about 11\,bp. Beyond these, 0.5\% and 99.9\% of cycles
+        settle Up: \textbf{nearly certain.}
+    \end{itemize}
+  \end{block}
+
+  \begin{block}{Discussion: why does it beat Brownian motion?}
+    A few bp from the open, the Brownian forecast \textbf{jumps to 0 or 1
+    too fast;} the RNN follows the observed share of Up outcomes.
+
+    \includegraphics[width=\linewidth]{figures/response.pdf}
+
+    Wider or fat-tailed fits of the baseline recover only about \textbf{half
+    the gain:}
+
+    \includegraphics[width=\linewidth]{figures/gains.pdf}
+
+    Likely reason: one Student-$t$ parameter sets the shape at every
+    return, while the RNN's four steps \rnn{treat small and large moves
+    separately.}
+  \end{block}
+
+\end{column}
+
+\separatorcolumn
+\end{columns}
+
+% ====================
+% References
+% ====================
+
+\vfill
+\noindent\makebox[\textwidth][c]{\color{cardinalred}\rule{\paperwidth}{0.5ex}}\\[0.2ex]
+\noindent\makebox[\textwidth][c]{%
+\begin{minipage}{\dimexpr\paperwidth-2\sepwidth}
+  \scriptsize\color{black!75}
+  \setlength{\columnsep}{\sepwidth}
+  % Close up the default space between entries.
+  \apptocmd{\thebibliography}{\setlength{\itemsep}{0.15ex}\setlength{\parsep}{0pt}%
+    \interlinepenalty=10000}{}{}
+  % Keep each entry in one column.
+  \raggedcolumns
+  \begin{multicols}{3}
+  \bibliographystyle{ieeetr}
+  \bibliography{references}
+  \end{multicols}
+\end{minipage}}
+\vspace{0.3ex}
+\end{frame}
+
+\end{document}

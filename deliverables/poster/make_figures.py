@@ -1,0 +1,412 @@
+"""Save the poster's figures and results table to ``deliverables/poster/figures``.
+
+Run from the repository root (memory-maps the 16 GB results file):
+
+    PYTHONPATH=. python deliverables/poster/make_figures.py
+
+The figures redraw the report's results at poster size, in the poster's
+fonts and colors, from the same saved results and the same selection rules.
+The script also prints every number the poster quotes.
+"""
+
+from pathlib import Path
+
+import matplotlib.font_manager as font_manager
+import matplotlib.pyplot as plt
+import numpy as np
+import polars as pl
+import torch
+
+from models.brownian import RETURN_INDEX
+from pipeline import FORECAST_BINS
+from research.baseline_comparison.analyze import score_bins
+from research.common import CONFIG_COLUMNS, load_results, select_configuration, select_seed
+from research.response_curve.analyze import (
+    alternative_forecasts,
+    brownian_score,
+    fit_alternatives,
+)
+
+OUTPUT_DIR = Path(__file__).resolve().parent / "figures"
+FIGURE_WIDTH = 9.0  # inches; one poster column less the block padding
+RNN_COLOR = "#B1040E"  # Stanford bright cardinal: the model
+BASE_COLOR = "#6F7378"  # cool gray: every baseline
+LIGHT_RED = "#E8A3A3"
+GRID_COLOR = "#E3E3E3"
+FORECAST_BIN = 29
+RETURN_BINS = 40
+
+for path in Path("/usr/share/fonts/truetype/lato").glob("Lato-*.ttf"):
+    font_manager.fontManager.addfont(str(path))
+
+STYLE = {
+    "font.family": "Lato",
+    "font.size": 16,
+    "axes.titlesize": 17,
+    "axes.titleweight": "bold",
+    "axes.labelsize": 16,
+    "xtick.labelsize": 15,
+    "ytick.labelsize": 15,
+    "legend.fontsize": 16,
+    "mathtext.fontset": "custom",
+    "mathtext.rm": "Lato",
+    "mathtext.it": "Lato:italic",
+    "mathtext.bf": "Lato:bold",
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.axisbelow": True,
+    "axes.linewidth": 1.1,
+    "axes.edgecolor": "#444444",
+    "xtick.color": "#444444",
+    "ytick.color": "#444444",
+    "axes.labelcolor": "#222222",
+    "axes.titlecolor": "#222222",
+    "text.color": "#222222",
+    "pdf.fonttype": 42,
+}
+
+
+def mean_by_groups(returns, *values):
+    """Average values within equal-count bins of the cumulative return.
+
+    Parameters
+    ----------
+    returns : numpy.ndarray
+        Cumulative return in basis points, one per cycle.
+    *values : numpy.ndarray
+        Arrays aligned with ``returns`` along their first axis.
+
+    Returns
+    -------
+    list of numpy.ndarray
+        Group means of ``returns`` followed by each array in ``values``.
+    """
+    groups = [g for g in np.array_split(np.argsort(returns, kind="stable"), RETURN_BINS) if g.size]
+    return [np.array([v[g].mean(axis=0) for g in groups]) for v in (returns, *values)]
+
+
+def results_table(results, config, path):
+    """Write the poster's results table and print its numbers.
+
+    Rows are the Brownian baseline, the lowest-validation-loss configuration
+    of each architecture, and the selected RNN. Brier scores and ROC-AUC are
+    averaged over the seven forecast bins and the 10 seeds.
+
+    Parameters
+    ----------
+    results : dict
+        Saved pipeline results.
+    config : tuple
+        Selected configuration in ``CONFIG_COLUMNS`` order.
+    path : pathlib.Path
+        Output ``.tex`` path holding the table rows.
+    """
+    metrics = results["metrics"]
+    by_loss = (
+        results["training"].group_by(*CONFIG_COLUMNS).agg(pl.col("val_bce").mean())
+        .sort("val_bce", *CONFIG_COLUMNS)
+    )
+    rows = [("Brownian motion", None, metrics.filter(pl.col("model") == "brownian"))]
+    for model, label in (("lstm", "LSTM, best"), ("gru", "GRU, best"), ("rnn", "RNN, best")):
+        best = by_loss.filter(pl.col("model") == model).select(*CONFIG_COLUMNS).row(0)
+        rows.append((label, best, metrics.filter(
+            *(pl.col(c) == v for c, v in zip(CONFIG_COLUMNS, best)))))
+    rows.append(("RNN, selected", config, metrics.filter(
+        *(pl.col(c) == v for c, v in zip(CONFIG_COLUMNS, config)))))
+
+    lines = []
+    print("\nResults table (Brier averaged over bins 24-30 and seeds)")
+    for label, key, frame in rows:
+        if key is None:
+            parameters = 0
+            shape = ""
+        else:
+            model = results["models"][(*key, 0)]
+            parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
+            shape = f"{key[1]}$\\times${key[2]}"
+        split_mean = {
+            split: frame.filter(pl.col("split") == split).select("brier", "roc_auc").mean().row(0)
+            for split in ("train", "val", "test")
+        }
+        print(f"{label:<16} key={key} params={parameters:,} "
+              + " ".join(f"{s}={b:.4f}/{a:.3f}" for s, (b, a) in split_mean.items()))
+        cells = [
+            f"{split_mean[s][0]:.4f}" for s in ("train", "val", "test")
+        ] + [f"{split_mean['test'][1]:.3f}"]
+        lines.append((label, shape, f"{parameters:,}", cells))
+
+    with path.open("w") as f:
+        f.write("% Generated by make_figures.py; do not edit.\n")
+        for label, shape, parameters, cells in lines:
+            selected = label.endswith("selected")
+            if selected:
+                f.write("\\midrule\n")
+                label = "\\rnn{" + label + "}"
+                shape, parameters = "\\rnn{" + shape + "}", "\\rnn{" + parameters + "}"
+                cells = ["\\rnn{" + c + "}" for c in cells]
+            f.write(" & ".join([label, shape, parameters, *cells]) + " \\\\\n")
+
+
+def plot_example_cycle(returns, outcomes, path):
+    """Save one test cycle's price path to illustrate the forecasting task.
+
+    The cycle is chosen by a fixed rule: among test cycles that are 2-4 bp
+    above the open at the start of the final minute and still settle Down,
+    the one with the median return at that time.
+
+    Parameters
+    ----------
+    returns : numpy.ndarray
+        Test cumulative returns in basis points, shape ``(cycles, 30)``.
+    outcomes : numpy.ndarray
+        Test outcomes, shape ``(cycles,)``.
+    path : pathlib.Path
+        Output PDF path.
+    """
+    candidates = np.flatnonzero((returns[:, 23] >= 2) & (returns[:, 23] <= 4) & (outcomes == 0))
+    order = candidates[np.argsort(returns[candidates, 23], kind="stable")]
+    k = order[len(order) // 2]
+    print(f"\nExample test cycle index {k}: r_240={returns[k, 23]:+.2f} bp, "
+          f"r_300={returns[k, 29]:+.2f} bp, candidates={candidates.size}")
+
+    seconds = np.arange(0, 301, 10)
+    path_bp = np.concatenate(([0.0], returns[k]))
+    fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, 2.4), layout="constrained")
+    ax.axvspan(240, 300, color="#F6E3E3", zorder=0, linewidth=0)
+    ax.axhline(0, color="#888888", linewidth=1.4, linestyle=(0, (5, 3)))
+    ax.plot(seconds, path_bp, color="#222222", linewidth=2.4, marker="o", markersize=4.5)
+    ax.plot(seconds[-1], path_bp[-1], "o", color=RNN_COLOR, markersize=11, zorder=4)
+    low, high = path_bp.min(), path_bp.max()
+    pad = 0.15 * (high - low)
+    ax.set(xlim=(0, 300), xticks=range(0, 301, 60), ylim=(low - pad, high + pad),
+           xlabel="Seconds into the five-minute cycle", ylabel="Return (bp)")
+    ax.annotate("opening price", (6, 0), xytext=(0, 4), textcoords="offset points",
+                color="#666666", fontsize=15, va="bottom")
+    ax.text(0, 1.02, "1 bp = 0.01%", transform=ax.get_xaxis_transform(), color="#666666",
+            fontsize=14, va="bottom")
+    # Label the shaded final minute above the axes so it never meets the path.
+    ax.text(300, 1.02, "final minute: forecast P(Up)", ha="right", va="bottom",
+            transform=ax.get_xaxis_transform(), color=RNN_COLOR, fontsize=15,
+            fontweight="bold")
+    ax.annotate("ends below open: Down pays \\$1", (300, path_bp[-1]),
+                xytext=(288, (low + path_bp[-1]) / 2), ha="right", va="center", fontsize=15,
+                arrowprops={"arrowstyle": "-", "color": "#999999", "linewidth": 1.2,
+                            "shrinkB": 7})
+    ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def plot_comparison(scores, path):
+    """Save test Brier and ROC-AUC by forecast bin for the RNN and Brownian.
+
+    Parameters
+    ----------
+    scores : polars.DataFrame
+        Output of ``score_bins`` restricted to the selected configuration.
+    path : pathlib.Path
+        Output PDF path.
+    """
+    test = scores.filter(pl.col("split") == "test")
+    fig, axes = plt.subplots(1, 2, figsize=(FIGURE_WIDTH, 2.6), layout="constrained")
+    seconds_left = {b: 300 - 10 * b for b in range(24, 31)}
+    for ax, metric, title in zip(axes, ("brier", "roc_auc"), ("Test Brier score ↓", "Test ROC-AUC ↑")):
+        for name, label, style, color, face, width in (
+            ("brownian", "Brownian", "o--", BASE_COLOR, "white", 2.0),
+            ("rnn", "RNN", "o-", RNN_COLOR, RNN_COLOR, 2.6),
+        ):
+            panel = test.filter(pl.col("model") == name)
+            ax.plot(panel["bin"], panel[metric], style, color=color, linewidth=width,
+                    markersize=8, markerfacecolor=face, markeredgewidth=2, label=label)
+        ax.set_title(title, loc="left")
+        ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8)
+        ax.set(xticks=list(seconds_left), xticklabels=[str(s) for s in seconds_left.values()],
+               xlabel="Seconds left in cycle")
+    axes[0].set_yticks([0.04, 0.08, 0.12])
+    axes[0].legend(frameon=False, loc="lower left")
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def plot_neurons(returns, activations, path):
+    """Save each top-layer neuron's signed activation against the return.
+
+    Parameters
+    ----------
+    returns : numpy.ndarray
+        Cumulative return at t = 290 in basis points for each cycle.
+    activations : numpy.ndarray
+        Signed activations, shape ``(cycles, 4)``.
+    path : pathlib.Path
+        Output PDF path.
+    """
+    group_returns, group_activations = mean_by_groups(returns, activations)
+    notes = ("above the open?", "big fall?", "big rise?", "how far from open?")
+    fig, axes = plt.subplots(1, 4, figsize=(FIGURE_WIDTH, 2.75), sharex=True, sharey=True,
+                             layout="constrained")
+    for neuron, (ax, note) in enumerate(zip(axes, notes)):
+        ax.axvline(0, color="#BBBBBB", linewidth=1)
+        ax.axhline(0, color="#BBBBBB", linewidth=1)
+        ax.scatter(returns, activations[:, neuron], color=BASE_COLOR, s=7, alpha=0.12,
+                   linewidths=0, rasterized=True)
+        ax.plot(group_returns, group_activations[:, neuron], color=RNN_COLOR, linewidth=3)
+        ax.set_title(f"Neuron {neuron + 1}\n", loc="left", fontsize=16)
+        ax.text(0, 1.02, note, transform=ax.transAxes, fontsize=14, color="#555555",
+                va="bottom")
+        ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8)
+    fig.supxlabel("Return at t = 290 s (bp)", fontsize=16)
+    axes[0].set(ylabel="Push toward Up", xlim=(-40, 40), xticks=[-30, 0, 30],
+                ylim=(-1.08, 1.08), yticks=[-1, 0, 1])
+    fig.savefig(path, dpi=300)
+    plt.close(fig)
+
+
+def plot_response(returns, rnn, baselines, outcomes, path):
+    """Save observed Up shares and two forecasts by equal-count return bin.
+
+    Parameters
+    ----------
+    returns : numpy.ndarray
+        Cumulative return at t = 290 in basis points for each cycle.
+    rnn : numpy.ndarray
+        RNN Up probabilities.
+    baselines : dict of str to numpy.ndarray
+        Panel title mapped to that baseline's Up probabilities.
+    outcomes : numpy.ndarray
+        Binary outcomes.
+    path : pathlib.Path
+        Output PDF path.
+    """
+    group_returns, observed, recurrent, *group_baselines = mean_by_groups(
+        returns, outcomes, rnn, *baselines.values())
+    fig, axes = plt.subplots(1, len(baselines), figsize=(FIGURE_WIDTH, 3.2), sharey=True,
+                             layout="constrained")
+    for ax, title, baseline in zip(axes, baselines, group_baselines):
+        ax.axvline(0, color="#BBBBBB", linewidth=1)
+        ax.plot(group_returns, observed, "o", color="#222222", markersize=7,
+                markerfacecolor="none", markeredgewidth=1.5, label="Observed Up share", zorder=3)
+        ax.plot(group_returns, baseline, "--", color=BASE_COLOR, linewidth=2.4, label="Baseline")
+        ax.plot(group_returns, recurrent, color=RNN_COLOR, linewidth=2.8, label="RNN")
+        ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8)
+        ax.set(title=title, xlim=(-12, 12), xticks=[-10, -5, 0, 5, 10],
+               xlabel="Return at t = 290 s (bp)")
+        ax.title.set_ha("left")
+        ax.title.set_position((0, 1))
+    axes[0].set(ylabel="P(Up)", ylim=(0, 1), yticks=[0, 0.5, 1])
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncols=3,
+               frameon=False)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def plot_gains(labels, shares, path):
+    """Save the share of the RNN's Brier gain that each model recovers.
+
+    Parameters
+    ----------
+    labels : sequence of str
+        Model names, bottom to top.
+    shares : sequence of float
+        Each model's reduction of the mean test Brier score over bins 24-29
+        from the Brownian baseline, divided by the interpreted RNN's.
+    path : pathlib.Path
+        Output PDF path.
+    """
+    fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, 2.1), layout="constrained")
+    colors = [RNN_COLOR if label == "RNN" else BASE_COLOR for label in labels]
+    bars = ax.barh(labels, np.array(shares) * 100, color=colors, height=0.7)
+    for bar, value, label in zip(bars, shares, labels):
+        ax.text(bar.get_width() + 1.2, bar.get_y() + bar.get_height() / 2, f"{value:.0%}",
+                va="center", fontsize=16, fontweight="bold" if label == "RNN" else "normal",
+                color=RNN_COLOR if label == "RNN" else "#222222")
+    ax.set_xlim(0, 100 * 1.12)
+    ax.set_xticks([0, 25, 50, 75, 100])
+    ax.set_xlabel("Share of the interpreted RNN's test Brier gain, 60–10 s left (%)")
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0, labelsize=16)
+    ax.grid(axis="x", color=GRID_COLOR, linewidth=0.8)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+@torch.no_grad()
+def main():
+    """Print the poster's numbers and save its figures and results table."""
+    torch.set_num_threads(4)
+    OUTPUT_DIR.mkdir(mode=0o700, exist_ok=True)
+    results = load_results()
+    config, *_ = select_configuration(results)
+    seed = select_seed(results["training"], config)
+    print(f"Selected configuration {config}, interpreted seed {seed}")
+    config_filter = [pl.col(c) == v for c, v in zip(CONFIG_COLUMNS, config)]
+    metrics = results["metrics"]
+    scores = score_bins(metrics.filter(*config_filter), metrics.filter(pl.col("model") == "brownian"))
+    # Check the poster's claim that the RNN wins in every bin, split and seed.
+    comparison = metrics.filter(*config_filter).join(
+        metrics.filter(pl.col("model") == "brownian").select("split", "bin_index", base="brier"),
+        on=("split", "bin_index"),
+    )
+    losses = comparison.filter(pl.col("brier") >= pl.col("base"))
+    print(f"RNN Brier >= Brownian in {losses.height} of {comparison.height} "
+          "(split, bin, seed) cases")
+
+    with plt.rc_context(STYLE):
+        results_table(results, config, OUTPUT_DIR / "results_table.tex")
+        plot_comparison(scores, OUTPUT_DIR / "comparison.pdf")
+
+        key = (*config, seed)
+        model = results["models"][key].eval()
+        rnn, brownian = results["forecasts"][key], results["forecasts"][("brownian",)]
+        batches = results["batches"]
+        scale = results["scaling"]["return_rms"] * 1e4
+
+        test = batches["test"]
+        plot_example_cycle(
+            (test["X"][:, :, RETURN_INDEX] * scale).numpy(), test["y"].numpy(),
+            OUTPUT_DIR / "example_cycle.pdf",
+        )
+
+        splits = ("train", "val", "test")
+        bin_index = FORECAST_BIN - 1
+        inputs = torch.cat([batches[s]["X"] for s in splits])
+        outcomes = torch.cat([batches[s]["y"] for s in splits]).numpy()
+        returns_290 = (inputs[:, bin_index, RETURN_INDEX] * scale).numpy()
+        weights = model.output.weight[0]
+        hidden, _ = model.recurrent(inputs)
+        plot_neurons(returns_290, (weights.sign() * hidden[:, bin_index]).numpy(),
+                     OUTPUT_DIR / "neurons.pdf")
+
+        bins = range(FORECAST_BINS.start + 1, FORECAST_BIN + 1)
+        train_scores = [brownian_score(batches["train"]["X"], b - 1) for b in bins]
+        parameters = np.array([fit_alternatives(z, batches["train"]["y"].numpy())
+                               for z in train_scores])
+        test_scores = np.column_stack([brownian_score(test["X"], b - 1) for b in bins])
+        y = test["y"].numpy()[:, None]
+        forecasts = (
+            brownian["test"][:, :len(bins)].numpy(),
+            *alternative_forecasts(test_scores, parameters.T),
+            rnn["test"][:, :len(bins)].numpy(),
+        )
+        brier = np.array([np.square(f - y).mean() for f in forecasts])
+        names = ("Stretched normal", "Student-t", "Stretched Student-t", "RNN")
+        labels = ("Wider normal", "Student-$t$", "Wider Student-$t$", "RNN")
+        reductions = 1 - brier[1:] / brier[0]
+        print("\nMean test Brier over bins 24-29: Brownian "
+              f"{brier[0]:.4f}; " + ", ".join(
+                  f"{n} {b:.4f} ({r:.1%}, {r / reductions[-1]:.0%} of RNN gain)"
+                  for n, b, r in zip(names, brier[1:], reductions)))
+        plot_gains(labels, reductions / reductions[-1], OUTPUT_DIR / "gains.pdf")
+
+        column = bin_index - FORECAST_BINS.start
+        pooled_rnn = np.concatenate([rnn[s][:, column].numpy() for s in splits])
+        pooled_brownian = np.concatenate([brownian[s][:, column].numpy() for s in splits])
+        pooled_z = np.concatenate((train_scores[-1], brownian_score(batches["val"]["X"], bin_index),
+                                   test_scores[:, -1]))
+        _, student_t, _ = alternative_forecasts(pooled_z, parameters[-1])
+        plot_response(returns_290, pooled_rnn,
+                      {"Brownian (normal)": pooled_brownian, "Fitted Student-$t$": student_t},
+                      outcomes, OUTPUT_DIR / "response.pdf")
+
+
+if __name__ == "__main__":
+    main()
