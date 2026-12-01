@@ -339,18 +339,16 @@ forecast can approach 0 or 1.
 
 \pending{\paragraph{Why the RNN beats the baseline.}
 Figure~\ref{fig:response} compares the RNN's mean forecasts at $t=290$ with the
-observed share of Up outcomes across values of the cumulative return, together
-with the Brownian baseline and three variants of it
-(Appendix~\ref{sec:alternatives}). Once the price is a few basis points from
-its opening value, the Brownian baseline's forecast approaches 0 or 1 too
-quickly, whereas the RNN's forecast follows the observed share. Replacing the
-normal distribution in the baseline with a wider or fatter-tailed one narrows
-this gap without closing it. At this bin, the stretched normal leaves the
-Brownian baseline's test Brier score of 0.0824 unchanged, while the Student-$t$
-distribution, with 1.7 degrees of freedom, lowers it to 0.0796, against 0.0770
-for the RNN. Combining four
-steps in the return lets the RNN respond to it more flexibly than these
-curves in the standardized return.}
+observed share of Up outcomes. Once the price is a few basis points from its
+opening value, the Brownian baseline approaches 0 or 1 too quickly, whereas
+the RNN follows the observed share. Fat tails explain only part of this: the
+other panels replace the normal distribution with wider or fatter-tailed ones,
+which narrow the gap without closing it (Appendix~\ref{sec:alternatives}). All
+of these baselines forecast from the standardized return, the cumulative
+return divided by its realized volatility. The RNN instead forecasts from the
+cumulative return itself, which explains 99.5\% of the variance of its
+log-odds at $t=290$, against 89.8\% for the standardized return. No
+distribution for the standardized return can capture this.}
 
 \begin{figure}[ht]
   \centering
@@ -522,10 +520,10 @@ almost unchanged.
   \label{fig:train-val}
 \end{figure}
 
-\section{\pending{Alternative baselines}}
+\section{Alternative baselines}
 \label{sec:alternatives}
 
-\pending{The three variants in Figure~\ref{fig:response} keep the Brownian
+The three variants in Figure~\ref{fig:response} keep the Brownian
 baseline's standardized return, the argument of $\Phi$ in
 Section~\ref{sec:methods},
 \[
@@ -549,7 +547,7 @@ to 1.9 degrees of freedom. In the stretched Student-$t$, the scale stays between
 Table~\ref{tab:alternatives} reports how much each model lowers the
 Brownian baseline's test Brier score: averaged over bins, the stretched normal
 recovers about a quarter of the RNN's reduction, and the Student-$t$ about
-half.}
+half.
 
 \begin{table}[H]
   \centering
@@ -568,8 +566,8 @@ half.}
     29 & 2.27 & 1.74 & 1.56 & 0.90 \\
     \bottomrule
   \end{tabular}
-  \caption{\pending{Parameters of the three variants of the Brownian baseline,
-      fitted on training cycles in each bin.}}
+  \caption{Parameters of the three variants of the Brownian baseline,
+      fitted on training cycles in each bin.}
   \label{tab:alternative-fits}
 \end{table}
 
@@ -593,9 +591,9 @@ half.}
     Mean & 0.1099 & 18.45 & 36.27 & \underline{36.79} & \textbf{65.07} \\
     \bottomrule
   \end{tabular}
-  \caption{\pending{Test Brier score of the Brownian baseline and its reduction
+  \caption{Test Brier score of the Brownian baseline and its reduction
       by its three variants and the RNN in each bin. In each row, the largest
-      reduction is in bold and the second largest is underlined.}}
+      reduction is in bold and the second largest is underlined.}
   \label{tab:alternatives}
 \end{table}
 

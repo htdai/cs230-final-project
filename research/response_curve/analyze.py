@@ -3,6 +3,8 @@
 Print training fits, test Brier scores and reductions for forecast bins 24–29.
 Plot observed Up shares and mean forecasts in 40 equal-count return bins
 across all cycles and print each forecast's mean absolute gap to the shares.
+Print how much of the RNN and Brownian log-odds the raw and standardized
+returns each explain.
 """
 
 from pathlib import Path
@@ -126,6 +128,28 @@ def report_brier_reductions(labels, brier, names):
         print(f"{label:>4}{values}  {model_names[best]:<19}  {model_names[second]}")
 
 
+def binned_r2(values, predictor, bins=RETURN_BINS):
+    """Share of variance explained by means within equal-count bins of a predictor.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Quantity to explain, one entry per cycle.
+    predictor : numpy.ndarray
+        Variable that orders cycles into bins, aligned with ``values``.
+    bins : int, default=RETURN_BINS
+        Number of equal-count bins.
+
+    Returns
+    -------
+    float
+        ``1 - Var(values - bin mean) / Var(values)``.
+    """
+    groups = np.array_split(np.argsort(predictor, kind="stable"), bins)
+    residuals = np.concatenate([values[indices] - values[indices].mean() for indices in groups])
+    return 1 - residuals.var() / values.var()
+
+
 def plot_response(returns, rnn, baselines, outcomes):
     """Save return-bin averages and print mean absolute gaps to observed Up shares.
 
@@ -235,6 +259,13 @@ def main():
     pooled_baselines = (pooled_brownian, *alternative_forecasts(pooled_z, parameters[-1]))
     with plt.rc_context(PLOT_STYLE):
         plot_response(pooled_returns, pooled_rnn, pooled_baselines, np.concatenate(tuple(outcomes.values())))
+
+    # Which input drives each forecast: the raw return or the standardized return z?
+    print(f"\nBin {FORECAST_BIN} log-odds R² by {RETURN_BINS} equal-count bins (raw return | standardized return z)")
+    for name, forecast in (("RNN", pooled_rnn), ("Brownian", pooled_brownian)):
+        forecast = np.clip(forecast.astype(np.float64), 1e-9, 1 - 1e-9)
+        log_odds = np.log(forecast / (1 - forecast))
+        print(f"{name:<9} {binned_r2(log_odds, pooled_returns):.3f} | {binned_r2(log_odds, pooled_z):.3f}")
 
 
 if __name__ == "__main__":
