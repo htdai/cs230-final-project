@@ -249,10 +249,10 @@ seeds. RNNs forecast best. The lowest validation loss,
 0.3023 with a range across seeds of 0.0011, belongs to an RNN with hidden
 size 32, 4 layers, inter-layer dropout 0.25, no output dropout, and
 learning rate 0.005. The best GRU and LSTM reach 0.3044 and 0.3054.
-Validation scores \pending{trail} training scores for \pending{every
-configuration in Appendix~\ref{sec:appendix} and, by Brier score, for the
-Brownian baseline}, which fits no parameters across cycles, so much of
-\pending{the gap reflects a harder validation period, not overfitting.}
+\pending{Every configuration in Appendix~\ref{sec:appendix} has a higher
+validation than training loss, and the Brownian baseline, which fits no
+parameters across cycles, a higher one in Brier score, so much of the
+gap reflects a harder validation period, not overfitting.}
 
 \paragraph{Selected model.}
 Conventionally, I would select the configuration with the lowest
