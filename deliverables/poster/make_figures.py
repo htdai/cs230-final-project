@@ -389,7 +389,7 @@ def main():
         )
         brier = np.array([np.square(f - y).mean() for f in forecasts])
         names = ("Stretched normal", "Student-t", "Stretched Student-t", "RNN")
-        labels = ("Wider normal", "Student-$t$", "Wider Student-$t$", "RNN")
+        labels = ("Stretched normal", "Student-$t$", "Stretched Student-$t$", "RNN")
         reductions = 1 - brier[1:] / brier[0]
         print("\nMean test Brier over bins 24-29: Brownian "
               f"{brier[0]:.4f}; " + ", ".join(

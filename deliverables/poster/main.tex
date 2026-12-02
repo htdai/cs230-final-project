@@ -135,7 +135,7 @@
       \item \textbf{Labels:} official Polymarket settlements, fetched by my
         own downloader. \textbf{Inputs:} every Binance trade (Tardis.dev),
         in 30 ten-second bins per cycle. Binance's final direction matches
-        the official outcome in 97\% of cycles.
+        the outcome in about 97\% of cycles.
       \item \textbf{Chronological split,} validation first so that
         training sits next to test:
     \end{itemize}
@@ -175,9 +175,9 @@
 
   \begin{block}{Future work}
     \begin{itemize}
-      \item Trade against Polymarket's prices after costs, over more than
-        two months, on other assets and horizons.
-      \item Trace how the neurons' steps shift as the cycle ends.
+      \item Test profitability against Polymarket's prices after costs,
+        over more than two months, on other assets and horizons.
+      \item Trace how the steps shift over the cycle and what trading features add.
     \end{itemize}
   \end{block}
 
@@ -267,7 +267,7 @@
 
     \includegraphics[width=\linewidth]{figures/response.pdf}
 
-    Wider or fat-tailed fits of the baseline recover only about \textbf{half
+    Stretched (wider) or fat-tailed baselines recover only about \textbf{half
     the gain:}
 
     \includegraphics[width=\linewidth]{figures/gains.pdf}
