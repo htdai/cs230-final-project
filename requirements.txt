@@ -57,5 +57,6 @@ torch
 tornado
 traitlets
 typing_extensions
+tzdata
 urllib3
 wcwidth
