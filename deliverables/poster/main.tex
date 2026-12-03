@@ -141,7 +141,7 @@
     \end{itemize}
     \vspace{0.4ex}
     \begin{tikzpicture}
-      \tikzset{seg/.style={draw=white, line width=3pt, minimum height=1.7cm,
+      \tikzset{seg/.style={draw=white, line width=3pt, minimum height=1.55cm,
           anchor=west, inner sep=0pt, align=center, font=\small}}
       \node[seg, fill=valblue, minimum width=0.2\linewidth-3.6pt] (v) at (0,0)
         {\textbf{Validation}\\3,224 (20\%)};
@@ -177,7 +177,8 @@
     \begin{itemize}
       \item Test profitability against Polymarket's prices after costs,
         over more than two months, on other assets and horizons.
-      \item Trace how the steps shift over the cycle and what trading features add.
+      \item Trace how the neurons' steps shift as the cycle ends, and probe
+        what the return leaves unexplained for effects of the trading features.
     \end{itemize}
   \end{block}
 
@@ -190,10 +191,11 @@
 
   \begin{block}{Models}
     \heading{Baseline: Brownian motion}
-    Extrapolate the drift so far with Gaussian ten-second steps of the
-    observed volatility $\sigma_t$; with $m=(300-t)/10$ bins left,
+    The return keeps its average ten-second change so far, plus Gaussian
+    noise with $\sigma_t$, the standard deviation of the changes so far:
     \[
-      \widehat{p}_t=\Phi\!\left(\frac{300\,r_t}{t\,\sigma_t\sqrt{m}}\right).
+      \widehat{p}_t=\Phi\!\left(\frac{300\,r_t}{t\,\sigma_t\sqrt{m}}\right),
+      \qquad m=\frac{300-t}{10}\text{ bins left}.
     \]
     \heading{Recurrent networks: RNN, GRU, LSTM~\cite{goodfellow2016deep,cho2014learning,hochreiter1997lstm}}
     Stacked recurrent layers read the 30 bins in order; a shared sigmoid
@@ -206,7 +208,7 @@
     \begin{itemize}
       \item Cross-entropy over the 7 forecast bins; full-batch
         Adam~\cite{kingma2015adam}; early stopping.
-      \item Grid of sizes, depths, dropouts, learning rates $\times$ 10
+      \item Grid of units, layers, dropouts, learning rates $\times$ 10
         seeds: \textbf{32,400 models}.
       \item Keep the \textbf{smallest} model within 0.001 of the best
         validation cross-entropy: a \rnn{2-layer RNN with 4 units per layer.}
@@ -234,8 +236,8 @@
     \includegraphics[width=\linewidth]{figures/comparison.pdf}
 
     The RNN has the lower Brier score in \textbf{every bin, split and seed.}
-    Both make the same Up/Down call 98\% of the time: \textbf{the gain is in
-    the probabilities.}
+    Both make the same Up/Down call 98\% of the time, so \textbf{the RNN
+    wins with better probabilities, not different calls.}
   \end{block}
 
 \end{column}
