@@ -615,3 +615,6 @@ Backups.backupdb
 .MobileBackups.trash
 MobileBackups.trash
 tmbootpicker.efi
+
+# Saved results from pipeline.py (about 16 GB; regenerate, never commit)
+research/results.pt
