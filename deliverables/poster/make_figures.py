@@ -208,7 +208,7 @@ def plot_comparison(scores, path):
         Output PDF path.
     """
     test = scores.filter(pl.col("split") == "test")
-    fig, axes = plt.subplots(1, 2, figsize=(FIGURE_WIDTH, 2.6), layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(FIGURE_WIDTH, 2.4), layout="constrained")
     seconds_left = {b: 300 - 10 * b for b in range(24, 31)}
     for ax, metric, title in zip(axes, ("brier", "roc_auc"), ("Test Brier score ↓", "Test ROC-AUC ↑")):
         for name, label, style, color, face, width in (
@@ -321,7 +321,7 @@ def plot_gains(labels, shares, path):
                 color=RNN_COLOR if label == "RNN" else "#222222")
     ax.set_xlim(0, 100 * 1.12)
     ax.set_xticks([0, 25, 50, 75, 100])
-    ax.set_xlabel("Share of the interpreted RNN's test Brier gain, 60–10 s left (%)")
+    ax.set_xlabel("Share of the interpreted RNN’s test Brier gain, 60–10 s left (%)")
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0, labelsize=16)
     ax.grid(axis="x", color=GRID_COLOR, linewidth=0.8)

@@ -122,7 +122,7 @@
       \item Buying Up at price $q$ earns $p-q$ on average before costs if Up
         has probability $p$: \textbf{better probabilities find mispriced contracts.}
       \item \textbf{Input:} ten-second Binance trading data so far.
-        \textbf{Output:} $P(\text{Up})$ 60, 50, \dots, 0\,s before the end.
+        \textbf{Output:} $P(\text{Up})$ at 60,~50,~\dots,~0\,s before the end.
         \textbf{Can a small RNN beat Brownian motion?}
     \end{itemize}
 
@@ -170,7 +170,7 @@
       \bottomrule
     \end{tabularx}}\\[0.6ex]
     Logs tame heavy-tailed activity; imbalance measures buying pressure,
-    and order flow explains much of Bitcoin's returns~\cite{makarov2020trading}.
+    and signed order flow explains much of Bitcoin's returns~\cite{makarov2020trading}.
   \end{block}
 
   \begin{block}{Future work}
@@ -208,8 +208,8 @@
     \begin{itemize}
       \item Cross-entropy over the 7 forecast bins; full-batch
         Adam~\cite{kingma2015adam}; early stopping.
-      \item Grid of units, layers, dropouts, learning rates $\times$ 10
-        seeds: \textbf{32,400 models}.
+      \item 3 architectures $\times$ a grid of units, layers, dropouts and
+        learning rates $\times$ 10 seeds: \textbf{32,400 models}.
       \item Keep the \textbf{smallest} model within 0.001 of the best
         validation cross-entropy: a \rnn{2-layer RNN with 4 units per layer.}
     \end{itemize}
@@ -236,7 +236,7 @@
     \includegraphics[width=\linewidth]{figures/comparison.pdf}
 
     The RNN has the lower Brier score in \textbf{every bin, split and seed.}
-    Both make the same Up/Down call 98\% of the time, so \textbf{the RNN
+    Both make the same Up/Down call on 98\% of test forecasts, so \textbf{the RNN
     wins with better probabilities, not different directional calls.}
   \end{block}
 
@@ -269,8 +269,8 @@
 
     \includegraphics[width=\linewidth]{figures/response.pdf}
 
-    Stretched (wider) or fat-tailed baselines recover only about \textbf{half
-    the gain:}
+    Stretched (wider) or fat-tailed baselines recover at most about
+    \textbf{half the gain:}
 
     \includegraphics[width=\linewidth]{figures/gains.pdf}
 
